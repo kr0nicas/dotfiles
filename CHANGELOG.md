@@ -3,6 +3,12 @@
 Generado por `scripts/changelog.sh` desde el historial de git.
 No lo edites a mano: el CI regenera y compara.
 
+## 2026-12-04 · dependabot/npm_and_yarn/web/web-a9d9e4ecc6
+
+### Mantenimiento
+
+- **deps**: bump the web group across 1 directory with 9 updates (`e583da3`)
+
 ## 2026-12-04 · docs/repo-portada
 
 ### Documentación
