@@ -3,6 +3,12 @@
 Generado por `scripts/changelog.sh` desde el historial de git.
 No lo edites a mano: el CI regenera y compara.
 
+## 2026-12-04 · docs/repo-portada
+
+### Documentación
+
+- **repo**: acortar el README y mover el detalle a GUIA.md (`8450681`)
+
 ## 2026-11-27 · dependabot/github_actions/actions/setup-node-7.1.0
 
 ### Mantenimiento

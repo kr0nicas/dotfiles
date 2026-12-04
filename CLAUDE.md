@@ -329,6 +329,8 @@ Lo que no cuelga de `install.sh` y solo se descubre con un `ls`:
 | `scripts/dependabot-listo.test.sh` | Tests del anterior, con un `gh` falso en el PATH y repos desechables |
 | `scripts/github-topics-manager.sh` | Pone topics a un repo de GitHub vía `gh api`. `-l` lista repos, `-v <repo>` muestra los topics actuales |
 | `scripts/github-topics-manager.README.md` | Manual del anterior: reglas de validación de GitHub y catálogos de topics sugeridos por categoría |
+| `README.md` | La portada para quien llega de GitHub: qué es, cómo instalar, presets y qué lo hace distinto. **Corto a propósito**; el detalle va en `GUIA.md`. Sin recuentos de herramientas ni de tests: se desfasan |
+| `GUIA.md` | La guía completa que antes era el README: plugins, SSH, terminales, Claude Code, symlinks, WSL, seguridad y FAQ. Si cambias lo que instala el repo, revisa que lo que dice siga siendo cierto |
 | `CHEAT_CODES.md` | Chuleta personal de ~480 líneas: atajos y aliases de shell, nvim, k8s, terraform, cloud CLIs, seguridad y tmux. Documentación pura, ningún programa la lee |
 | `VIM_GUIA.md` | Notas del `vimrc` de respaldo, para cajas sin nvim |
 
