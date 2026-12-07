@@ -138,7 +138,6 @@ symlinks_wezterm() {
                     New-Item -ItemType Directory -Force -Path (Split-Path \$dest) | Out-Null
                     if (Test-Path \$dest) { Remove-Item \$dest -Force }
                     New-Item -ItemType SymbolicLink -Path \$dest -Target \$src | Out-Null
-                    Write-Host 'Linked (Windows): ' + \$dest
                 " 2>/dev/null \
                 && ok "Linked (Windows): $WIN_DEST → $WIN_SRC" \
                 || warn "Symlink Windows requiere Modo Desarrollador o PowerShell como Admin — copia manual: cp $DOTFILES_DIR/config/wezterm/wezterm.lua $(wslpath "$WIN_HOME")/.config/wezterm/wezterm.lua"
