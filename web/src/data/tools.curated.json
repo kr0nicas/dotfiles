@@ -37,7 +37,7 @@
     "categoria": "Terminal",
     "descripcion": "Dibuja el prompt con el contexto que importa —rama de git, versión del lenguaje, proyecto de cloud— sin frenar la shell.",
     "url": "https://starship.rs",
-    "declarado": ["brew:starship"]
+    "declarado": ["brew:starship", "github:starship"]
   },
   {
     "id": "fzf",

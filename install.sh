@@ -18,11 +18,12 @@
 # distingue una descarga corrupta de una manipulada, y no se traga en silencio.
 #
 # NO VERIFICABLE. Algunos proyectos no publican checksums en sus releases
-# (delta y dust, hoy). Esos se instalan igual, pero con un warning visible por
-# herramienta — el hueco queda auditable en la salida, no escondido.
+# (delta, dust, zoxide, shellcheck y tree-sitter, hoy). Esos se instalan igual,
+# pero con un warning visible por herramienta — el hueco queda auditable en la
+# salida, no escondido.
 #
 # RIESGO ACEPTADO. Los `curl … | bash` de upstream installers oficiales (fnm,
-# starship, zoxide, uv, trivy, helm, claude) siguen sin verificación: son
+# uv, trivy, helm, claude) siguen sin verificación: son
 # scripts vivos, sin versión ni checksum publicado, y es la vía documentada por
 # cada proyecto. Si te preocupa supply chain:
 #   1. Revisa cada URL antes de ejecutar (todos son HTTPS, hosts oficiales).
@@ -133,8 +134,8 @@ else
     phase_packages               # brew bundle (macOS) / apt (Debian-Ubuntu)
 fi
 
-phase_runtimes    # fnm+Node, fzf, starship, zoxide, uv
-phase_binaries    # binarios SRE desde GitHub Releases (solo Linux)
+phase_runtimes    # fnm+Node, fzf, uv
+phase_binaries    # binarios SRE desde GitHub Releases (solo Linux), starship y zoxide incluidos
 
 if [[ $INSTALL_AGENT -eq 0 ]]; then
     phase_editors # tmux/TPM, Neovim/lazy.nvim, Claude Code

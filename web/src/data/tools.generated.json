@@ -1329,6 +1329,14 @@
       "fuente": "lib/binaries.sh"
     },
     {
+      "clave": "github:starship",
+      "nombre": "starship",
+      "tipo": "github",
+      "modulo": "base",
+      "plataforma": "linux",
+      "fuente": "lib/binaries.sh"
+    },
+    {
       "clave": "github:step",
       "nombre": "step",
       "tipo": "github",
@@ -1699,6 +1707,6 @@
     "Brewfile.cloud": 9,
     "Brewfile.k8s": 15,
     "Brewfile.gui": 32,
-    "lib/binaries.sh": 33
+    "lib/binaries.sh": 34
   }
 }

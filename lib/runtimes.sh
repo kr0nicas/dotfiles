@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fase: fnm/Node, fzf, starship y uv. zoxide vive en lib/binaries.sh.
+# Fase: fnm/Node, fzf y uv. starship y zoxide viven en lib/binaries.sh.
 # Cargado por install.sh. No ejecutar suelto.
 
 phase_runtimes() {
@@ -69,14 +69,16 @@ phase_runtimes() {
     fi
 
     # ------------------------------------------------------------------------------
-    # 6. STARSHIP, UV (si no vienen del Brewfile/apt)
+    # 6. UV (si no viene del Brewfile)
     # ------------------------------------------------------------------------------
-    # zoxide salió de aquí: su instalador oficial consulta api.github.com sin
-    # autenticar, y el límite anónimo de 60 req/h por IP tumbaba la instalación
-    # en runners compartidos. Ahora lo baja phase_binaries con gh_latest_tar, que
-    # sí usa GH_TOKEN cuando está. Se comprobó uno a uno que los tres de abajo no
-    # tienen ese problema: solo el de zoxide llamaba a la API.
-    section "Starship · uv"
+    # zoxide y starship salieron de aquí y los baja phase_binaries con
+    # gh_latest_tar. zoxide porque su instalador oficial consulta api.github.com
+    # sin autenticar y el límite anónimo de 60 req/h por IP lo tumbaba en
+    # runners compartidos. starship porque su instalador es un `curl | sh` sin
+    # verificar, cuando su release sí publica un .sha256 por asset; además el
+    # script fallaba de vez en cuando en CI (curl exit 22) sin reintento. En
+    # macOS los dos vienen del Brewfile.
+    section "uv"
 
     install_if_missing() {
         local cmd=$1 install_cmd=$2
@@ -92,7 +94,6 @@ phase_runtimes() {
         fi
     }
 
-    install_if_missing "starship" "curl -sS https://starship.rs/install.sh | sh -s -- --yes"
-    install_if_missing "uv"       "curl -LsSf https://astral.sh/uv/install.sh | sh"
+    install_if_missing "uv" "curl -LsSf https://astral.sh/uv/install.sh | sh"
 
 }

@@ -111,7 +111,7 @@ The OS split is the core architectural decision:
 - **`lib/binaries.sh`** — Linux only. Downloads SRE tool binaries (k9s, lazygit, stern, delta, etc.) from GitHub releases into `$HOME/.local/bin` — no sudo required. K8s tools gated by `$INSTALL_K8S`, cloud tools by `$INSTALL_CLOUD`. Verifica checksums; ver la nota de seguridad en la cabecera de `install.sh`.
   - **Los linters de nvim-lint van gateados como en el Brewfile**: `shellcheck` y `yamllint` son base, `tflint` va con cloud (en macOS vive en `Brewfile.cloud`). Sin esto, nvim-lint daba ENOENT en Linux igual que daba en Python antes de ruff.
   - **`yamllint` y `sshuttle` son la excepción al patrón `gh_latest_*`**: son paquetes de Python sin binario estático, así que se instalan con `uv tool install`. Funciona porque `phase_runtimes` (que instala uv) corre antes que `phase_binaries` — no reordenes esas dos fases.
-  - **Cuatro variables de arquitectura, no una.** `ARCH_TYPE` es `uname -m` crudo (`x86_64`/`aarch64`) y lo usan los proyectos que nombran assets con el triple de Rust o con uname (ruff, delta, dust, shellcheck, trippy, bandwhich, doggo); `ARCH` es la convención de Go (`amd64`/`arm64`) y la usan tflint, k9s, stern, sops, step, oha, dive, kubeshark; `GH_ARCH` traduce a `x86_64`/`arm64` para lazygit, kubectx, jless y lnav; y `X64_ARCH` llama `x64` a lo que las otras tres llaman `x86_64` o `amd64`, y la usan termshark y gitleaks. Elegir la equivocada descarga el asset de otra arquitectura sin error visible. **Comprueba el patrón contra el release real antes de commitear** — es la única forma de detectarlo.
+  - **Cuatro variables de arquitectura, no una.** `ARCH_TYPE` es `uname -m` crudo (`x86_64`/`aarch64`) y lo usan los proyectos que nombran assets con el triple de Rust o con uname (ruff, delta, dust, shellcheck, trippy, bandwhich, doggo, zoxide, starship); `ARCH` es la convención de Go (`amd64`/`arm64`) y la usan tflint, k9s, stern, sops, step, oha, dive, kubeshark; `GH_ARCH` traduce a `x86_64`/`arm64` para lazygit, kubectx, jless y lnav; y `X64_ARCH` llama `x64` a lo que las otras tres llaman `x86_64` o `amd64`, y la usan termshark y gitleaks. Elegir la equivocada descarga el asset de otra arquitectura sin error visible. **Comprueba el patrón contra el release real antes de commitear** — es la única forma de detectarlo.
   - **Las herramientas de red que son C compilado van por apt, no por `gh_latest_*`**: `mtr-tiny`, `nmap`, `socat`, `iperf3` y `tshark` no publican binarios estáticos. `mtr-tiny` y no `mtr` porque el segundo arrastra GTK en Debian. `tshark` obliga a `DEBIAN_FRONTEND=noninteractive`: su postinst abre un diálogo debconf que cuelga la instalación en CI.
 - **zshrc** — single file with `if [[ "$OSTYPE" == "darwin"* ]]` guards for macOS-specific PATH entries and tools.
 
@@ -126,8 +126,8 @@ The OS split is the core architectural decision:
 | `lib/menu.sh` | `print_help`, menús interactivos, detección de instalación previa, `git pull` |
 | `lib/detect.sh` | `phase_detect` — SO, arquitectura, dependencias críticas |
 | `lib/packages.sh` | `phase_packages` — `brew bundle` (macOS) / `apt` (Debian-Ubuntu) |
-| `lib/runtimes.sh` | `phase_runtimes` — fnm+Node, fzf, starship, zoxide, uv |
-| `lib/binaries.sh` | `phase_binaries` — GitHub Releases + verificación de checksums (solo Linux) |
+| `lib/runtimes.sh` | `phase_runtimes` — fnm+Node, fzf, uv |
+| `lib/binaries.sh` | `phase_binaries` — GitHub Releases + verificación de checksums (solo Linux), starship y zoxide incluidos |
 | `lib/editors.sh` | `phase_editors` — tmux/TPM, Neovim/lazy.nvim, Claude Code |
 | `lib/symlinks.sh` | `phase_symlinks` — un grupo por destino (`symlinks_shell`, `symlinks_claude`…), más `phase_symlinks_agent`, que solo llama al de `~/.claude` |
 | `lib/repo.sh` | `phase_repo` — hooks de git (`core.hooksPath` → `.githooks`) |
@@ -144,7 +144,7 @@ Convenciones que hay que respetar al tocar esto:
 
 ### El preset `--agent`
 
-Los otros cuatro presets (`--vps`, `--container`, `--k8s-node`, `--minimal`) eligen **módulos**; `--agent` es el único que además cambia **qué fases corren**, porque el consumidor de la caja no es una persona. La tool Bash de Claude Code es una zsh **no interactiva que no sourcea `zshrc`**: ahí no existe `gcx`, no se renderiza el prompt de starship, no hay keybindings de fzf ni autosuggestions, y sin terminal delante no hay tmux, nvim, wezterm ni perfil de iTerm2. `starship` aparece en el PATH, pero solo porque vive en `/usr/local/bin` — no porque se dibuje nada.
+Los otros cuatro presets (`--vps`, `--container`, `--k8s-node`, `--minimal`) eligen **módulos**; `--agent` es el único que además cambia **qué fases corren**, porque el consumidor de la caja no es una persona. La tool Bash de Claude Code es una zsh **no interactiva que no sourcea `zshrc`**: ahí no existe `gcx`, no se renderiza el prompt de starship, no hay keybindings de fzf ni autosuggestions, y sin terminal delante no hay tmux, nvim, wezterm ni perfil de iTerm2. `starship` aparece en el PATH, pero solo porque `phase_binaries` lo deja en `~/.local/bin` — no porque se dibuje nada.
 
 `--agent` = `phase_detect` + `phase_packages_if_possible` + `phase_runtimes` + `phase_binaries` + `phase_symlinks_agent` + `phase_repo` + `phase_verify`. No corre `phase_editors` y de los symlinks solo enlaza los de `~/.claude/`. No toca `INSTALL_CLOUD` ni `INSTALL_K8S` —son ortogonales a quién usa la caja, y `--agent --no-k8s` compone— pero sí apaga `INSTALL_GUI`.
 
