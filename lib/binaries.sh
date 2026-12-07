@@ -102,17 +102,29 @@ phase_binaries() {
             #
             # La comparación es sobre el basename y no un grep del patrón: así
             # "<asset>.sha256" casa exacto y no por subcadena.
+            local per_asset=0 body
             if [[ -z "$url" && -n "$asset" ]]; then
                 local candidate
                 while read -r candidate; do
                     if [[ "$(basename "$candidate")" == "${asset}.sha256" ]]; then
                         url=$candidate
+                        per_asset=1
                         break
                     fi
                 done < <(gh_asset_urls "$response")
             fi
             [[ -n "$url" ]] || return 1
-            curl -fsSL "$url" 2>/dev/null
+            body=$(curl -fsSL "$url" 2>/dev/null) || return 1
+            # El .sha256 por asset no tiene formato fijo: ruff escribe
+            # "<hash>  <asset>", como sha256sum, pero starship escribe solo el
+            # hash. verify_sha256 busca por nombre, así que un hash suelto daría
+            # "no aparece en la lista" y el binario se instalaría sin verificar.
+            # Como el archivo es de un solo asset, el nombre es el suyo.
+            if [[ $per_asset -eq 1 ]]; then
+                printf '%s\n' "$body" | awk -v n="$asset" 'NF == 1 { print $1 "  " n; next } { print }'
+            else
+                printf '%s\n' "$body"
+            fi
         }
 
         # Descarga a disco, verifica contra los checksums del release cuando existen,
@@ -251,6 +263,18 @@ phase_binaries() {
         # checksums, así que gh_latest_tar avisará de ello igual que con delta.
         install_if_missing "zoxide" \
             "gh_latest_tar ajeetdsouza/zoxide '${ARCH_TYPE}-unknown-linux-musl.tar.gz\$' $LOCAL_BIN zoxide"
+
+        # starship viene de phase_runtimes, donde se instalaba con su script
+        # oficial (`curl | sh`): sin verificar, aunque el release publica un
+        # .sha256 por asset, y con un fallo ocasional en CI que el script no
+        # reintentaba. Aquí se verifica y manda GH_TOKEN.
+        #
+        # ARCH_TYPE: triple de Rust. Y **musl**, como zoxide: para aarch64
+        # starship solo publica musl, y para x86_64 musl evita depender de la
+        # glibc de la imagen. El `$` final excluye el .sha256 del mismo asset.
+        # El binario va solo en la raíz del tar.
+        install_if_missing "starship" \
+            "gh_latest_tar starship/starship '${ARCH_TYPE}-unknown-linux-musl.tar.gz\$' $LOCAL_BIN starship"
 
         # ARCH_TYPE y no GH_ARCH: ruff nombra sus assets con el triple de Rust
         # (aarch64-unknown-linux-gnu), mientras que GH_ARCH traduce eso a arm64.

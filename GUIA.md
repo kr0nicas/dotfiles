@@ -349,8 +349,8 @@ Config en `.gitconfig` con:
 │   ├── menu.sh                  # Ayuda, menus interactivos, deteccion de update
 │   ├── detect.sh                # SO, arquitectura, dependencias criticas
 │   ├── packages.sh              # brew bundle (macOS) / apt (Debian-Ubuntu)
-│   ├── runtimes.sh              # fnm+Node, fzf, starship, uv
-│   ├── binaries.sh              # GitHub Releases + checksums, zoxide incluido (solo Linux)
+│   ├── runtimes.sh              # fnm+Node, fzf, uv
+│   ├── binaries.sh              # GitHub Releases + checksums, starship y zoxide incluidos (solo Linux)
 │   ├── editors.sh               # tmux/TPM, Neovim/lazy.nvim, Claude Code
 │   ├── symlinks.sh              # Symlinks, un grupo por destino (--agent pide solo ~/.claude)
 │   ├── symlinks.test.sh         # Suite de los grupos de symlinks (sin tocar el HOME)
@@ -466,7 +466,7 @@ Spec del arnés: `docs/superpowers/specs/2026-08-08-arnes-trazabilidad-design.md
 
 ## 🛡️ Notas de seguridad
 
-`install.sh` usa los instaladores oficiales upstream (`curl … | bash`) para fnm, starship, uv, trivy, helm y claude — la vía documentada por cada proyecto. Trade-off aceptado por ergonomía. Antes de instalar en una máquina nueva:
+`install.sh` usa los instaladores oficiales upstream (`curl … | bash`) para fnm, uv, trivy, helm y claude — la vía documentada por cada proyecto. Trade-off aceptado por ergonomía. Antes de instalar en una máquina nueva:
 
 - Corre `./install.sh --dry-run` para ver exactamente qué se descarga.
 - Verifica que todas las URLs sean HTTPS desde hosts oficiales (lo son hoy).

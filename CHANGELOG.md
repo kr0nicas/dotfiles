@@ -3,6 +3,12 @@
 Generado por `scripts/changelog.sh` desde el historial de git.
 No lo edites a mano: el CI regenera y compara.
 
+## 2026-12-07 · feat/lib-starship-checksum
+
+### Features
+
+- **lib**: instalar starship desde su release con checksum (`87b74e7`)
+
 ## 2026-12-04 · dependabot/npm_and_yarn/web/web-a9d9e4ecc6
 
 ### Mantenimiento
