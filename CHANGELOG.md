@@ -3,6 +3,13 @@
 Generado por `scripts/changelog.sh` desde el historial de git.
 No lo edites a mano: el CI regenera y compara.
 
+## 2026-12-08 · feat/herdr-config
+
+### Features
+
+- **herdr**: versionar tema catppuccin, fuente y layout kr0nicas (`01f123b`)
+- **herdr**: añadir panel de recursos a la sidebar (`6a4cd62`)
+
 ## 2026-12-07 · feat/lib-starship-checksum
 
 ### Features
