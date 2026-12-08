@@ -1,0 +1,150 @@
+# ==============================================================================
+# SINCRONIZAR LA CONFIG DE HERDR (app de escritorio) CON EL REPO
+# ==============================================================================
+# Herdr lee su interfaz de ~/.config/herdr-app y la redibuja en vivo.
+#
+# Por qué copia y no symlink: Herdr guarda settings.json escribiendo un archivo
+# nuevo y renombrándolo (basta pulsar ctrl-+ para que el ID de archivo cambie),
+# así que un enlace se reemplazaría por un archivo normal en silencio, como ya
+# pasó con iTerm. Además, en Windows crear symlinks pide administrador.
+#
+#   .\sync-herdr.ps1             Repo -> Herdr. Fusiona settings.json, copia lo demás
+#   .\sync-herdr.ps1 -WhatIf     Muestra qué haría, sin escribir
+#   .\sync-herdr.ps1 -Capturar   Herdr -> repo, para versionar lo cambiado en la app
+#
+# settings.json se trata distinto: el del repo es un fragmento. Al aplicar, sus
+# claves pisan las de la máquina y el resto (zoom, wsl, core, sonidos...) se
+# queda. Al capturar, solo se actualizan las claves que el fragmento ya tiene:
+# lo específico de la máquina nunca entra al repo, que es público.
+# ==============================================================================
+
+[CmdletBinding(SupportsShouldProcess)]
+param(
+    [switch]$Capturar
+)
+
+$ErrorActionPreference = 'Stop'
+
+$Repo  = $PSScriptRoot
+$Herdr = if ($env:HERDR_APP_HOME) { $env:HERDR_APP_HOME } else { Join-Path $HOME '.config/herdr-app' }
+
+# Archivos que se copian tal cual. settings.json va aparte.
+$Archivos = @(
+    'AGENTS.local.md'
+    'themes/catppuccin-mocha.json'
+    'layouts/kr0nicas.json'
+    'layouts/kr0nicas.svg'
+)
+$Layout = 'kr0nicas'
+$Tema   = 'catppuccin-mocha'
+
+if (-not (Test-Path $Herdr)) {
+    throw "No existe $Herdr. Abre Herdr una vez para que lo cree."
+}
+
+function Read-Json([string]$Path) {
+    Get-Content $Path -Raw | ConvertFrom-Json -AsHashtable
+}
+
+function Write-Json([string]$Path, $Objeto) {
+    ($Objeto | ConvertTo-Json -Depth 20) + "`n" | Set-Content $Path -Encoding utf8NoBOM -NoNewline
+}
+
+# Fusión recursiva: las claves de $Encima pisan las de $Base.
+function Merge-Hashtable($Base, $Encima) {
+    foreach ($k in $Encima.Keys) {
+        if ($Base[$k] -is [System.Collections.IDictionary] -and $Encima[$k] -is [System.Collections.IDictionary]) {
+            Merge-Hashtable $Base[$k] $Encima[$k]
+        } else {
+            $Base[$k] = $Encima[$k]
+        }
+    }
+}
+
+# Rellena las claves de $Plantilla con los valores actuales de $Origen.
+function Update-FromSource($Plantilla, $Origen) {
+    foreach ($k in @($Plantilla.Keys)) {
+        if (-not $Origen.Contains($k)) { continue }
+        if ($Plantilla[$k] -is [System.Collections.IDictionary] -and $Origen[$k] -is [System.Collections.IDictionary]) {
+            Update-FromSource $Plantilla[$k] $Origen[$k]
+        } else {
+            $Plantilla[$k] = $Origen[$k]
+        }
+    }
+}
+
+function Test-SameFile([string]$A, [string]$B) {
+    (Test-Path $A) -and (Test-Path $B) -and ((Get-FileHash $A).Hash -eq (Get-FileHash $B).Hash)
+}
+
+$cambios = 0
+
+if ($Capturar) {
+    foreach ($rel in $Archivos) {
+        $de = Join-Path $Herdr $rel; $a = Join-Path $Repo $rel
+        if (-not (Test-Path $de)) { Write-Warning "Falta en Herdr: $rel"; continue }
+        if (Test-SameFile $de $a) { continue }
+        if ($PSCmdlet.ShouldProcess($a, "Capturar $rel")) { Copy-Item $de $a -Force }
+        $cambios++
+    }
+    $fragmento = Read-Json (Join-Path $Repo 'settings.json')
+    $antes = $fragmento | ConvertTo-Json -Depth 20
+    Update-FromSource $fragmento (Read-Json (Join-Path $Herdr 'settings.json'))
+    if (($fragmento | ConvertTo-Json -Depth 20) -ne $antes) {
+        if ($PSCmdlet.ShouldProcess('settings.json', 'Capturar claves versionadas')) {
+            Write-Json (Join-Path $Repo 'settings.json') $fragmento
+        }
+        $cambios++
+    }
+    Write-Host "Capturados $cambios archivo(s). Revisa con: git diff -- config/herdr" -ForegroundColor Green
+    return
+}
+
+# --- Repo -> Herdr ------------------------------------------------------------
+$respaldo = Join-Path $Herdr (".dotfiles-backup/" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+
+function Backup-File([string]$Path, [string]$Rel) {
+    if (-not (Test-Path $Path)) { return }
+    $dst = Join-Path $respaldo $Rel
+    New-Item -ItemType Directory -Force (Split-Path $dst) | Out-Null
+    Copy-Item $Path $dst
+}
+
+foreach ($rel in $Archivos) {
+    $de = Join-Path $Repo $rel; $a = Join-Path $Herdr $rel
+    if (Test-SameFile $de $a) { continue }
+    if ($PSCmdlet.ShouldProcess($a, "Aplicar $rel")) {
+        Backup-File $a $rel
+        New-Item -ItemType Directory -Force (Split-Path $a) | Out-Null
+        Copy-Item $de $a -Force
+    }
+    $cambios++
+}
+
+$settingsPath = Join-Path $Herdr 'settings.json'
+$settings = if (Test-Path $settingsPath) { Read-Json $settingsPath } else { [ordered]@{} }
+$antes = $settings | ConvertTo-Json -Depth 20
+Merge-Hashtable $settings (Read-Json (Join-Path $Repo 'settings.json'))
+if (($settings | ConvertTo-Json -Depth 20) -ne $antes) {
+    if ($PSCmdlet.ShouldProcess($settingsPath, 'Fusionar settings.json')) {
+        Backup-File $settingsPath 'settings.json'
+        Write-Json $settingsPath $settings
+    }
+    $cambios++
+}
+
+# Con Herdr abierto, mostrar el layout y fijar el tema (el selector de temas
+# guarda su elección por layout y pisaría el "theme" de settings.json).
+if ((Get-Command herdr-app -ErrorAction SilentlyContinue) -and $PSCmdlet.ShouldProcess('Herdr', "Mostrar layout $Layout y tema $Tema")) {
+    herdr-app do layout.switch --name $Layout *> $null
+    herdr-app do app.theme --name $Tema *> $null
+}
+
+Start-Sleep -Milliseconds 1500
+$errores = Get-ChildItem $Herdr, (Join-Path $Herdr 'layouts') -Filter '*.error' -ErrorAction SilentlyContinue
+if ($errores) {
+    $errores | ForEach-Object { Write-Warning "$($_.Name): $(Get-Content $_ -Raw)" }
+    exit 1
+}
+Write-Host "Aplicados $cambios cambio(s)." -ForegroundColor Green
+if ((Test-Path $respaldo)) { Write-Host "Respaldo en $respaldo" }

@@ -1,0 +1,11 @@
+{
+  "theme": "catppuccin-mocha",
+  "appearance": "dark",
+  "font": "JetBrainsMono NFM",
+  "font_ligatures": false,
+  "layouts": {
+    "kr0nicas": {
+      "pane_gaps": "8"
+    }
+  }
+}
