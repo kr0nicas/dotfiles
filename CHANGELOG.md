@@ -9,6 +9,15 @@ No lo edites a mano: el CI regenera y compara.
 
 - **herdr**: versionar tema catppuccin, fuente y layout kr0nicas (`01f123b`)
 - **herdr**: añadir panel de recursos a la sidebar (`6a4cd62`)
+- **herdr**: añadir pestañas de nube, pr y máquinas, lanzador y visor md (`b77e9d0`)
+- **herdr**: aplicar la config de herdr tras git pull (`75c3bca`)
+
+### Fixes
+
+- **herdr**: arrancar el muestreador de recursos sin muestra previa (`bb8949d`)
+- **herdr**: forzar lf en los scripts de bash de config/herdr (`9307f50`)
+- **herdr**: forzar lf en todo config/herdr (`6fe0338`)
+- **herdr**: comparar y copiar en lf en sync-herdr (`32e682d`)
 
 ## 2026-12-07 · feat/lib-starship-checksum
 
