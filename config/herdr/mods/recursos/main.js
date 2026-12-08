@@ -44,7 +44,9 @@ export default class Recursos extends View {
 
   async leerWindows(cx) {
     let linea = "";
-    try { linea = await readTextFile(this.muestra); } catch (_) { /* aún no existe */ }
+    // readTextFile da null (no rechaza) si el archivo no existe: sin el ?? "",
+    // el .trim() fallaba antes de lanzar el muestreador y nunca arrancaba.
+    try { linea = (await readTextFile(this.muestra)) ?? ""; } catch (_) { /* ilegible */ }
     const n = linea.trim().split(/\s+/).map(Number);
     if (n.length < 6 || Date.now() / 1000 - n[5] > 8) {
       this.lanzarMuestreo(cx);
