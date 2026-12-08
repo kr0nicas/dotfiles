@@ -410,14 +410,50 @@
           }
         },
         {
-          "id": "recursos",
-          "type": "block",
+          "id": "paneles",
+          "type": "stack",
           "size": {
-            "px": 128
+            "px": 164
           },
-          "content": {
-            "mod": "recursos"
-          }
+          "header": {
+            "content": "tabs",
+            "height": 26
+          },
+          "active": "recursos",
+          "children": [
+            {
+              "id": "recursos",
+              "type": "block",
+              "content": {
+                "mod": "recursos"
+              },
+              "title": "Recursos"
+            },
+            {
+              "id": "nube",
+              "type": "block",
+              "content": {
+                "mod": "nube"
+              },
+              "title": "Nube"
+            },
+            {
+              "id": "pr",
+              "type": "block",
+              "content": {
+                "mod": "pr"
+              },
+              "title": "PR"
+            },
+            {
+              "id": "maquinas",
+              "type": "block",
+              "content": {
+                "mod": "maquinas"
+              },
+              "title": "Máquinas"
+            }
+          ]
         },
         {
           "id": "sidebar-footer",
@@ -452,5 +488,8 @@
     12,
     16
   ],
-  "preview": "layouts/kr0nicas.svg"
+  "preview": "layouts/kr0nicas.svg",
+  "link_handlers": [
+    "visor-md"
+  ]
 }
