@@ -1,0 +1,3 @@
+# Scripts de bash que se ejecutan en el checkout de Windows (core.autocrlf=true).
+# Con CRLF, bash falla en la primera línea con $'\r': command not found.
+config/herdr/*.sh text eol=lf
