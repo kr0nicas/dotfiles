@@ -65,7 +65,7 @@ function Read-Json([string]$Path) {
 }
 
 function Write-Json([string]$Path, $Objeto) {
-    ($Objeto | ConvertTo-Json -Depth 20) + "`n" | Set-Content $Path -Encoding utf8NoBOM -NoNewline
+    [IO.File]::WriteAllText($Path, ((($Objeto | ConvertTo-Json -Depth 20) -replace "`r`n", "`n") + "`n"), [Text.UTF8Encoding]::new($false))
 }
 
 # Fusión recursiva: las claves de $Encima pisan las de $Base.
@@ -91,8 +91,17 @@ function Update-FromSource($Plantilla, $Origen) {
     }
 }
 
+# Todo lo que se sincroniza es texto, y se compara y escribe siempre en LF: un
+# checkout con core.autocrlf=true deja CRLF en el repo, y PowerShell escribe
+# CRLF en Windows. Sin normalizar, cada pull "cambiaba" archivos idénticos.
+function Read-Lf([string]$Path) {
+    [IO.File]::ReadAllText($Path) -replace "`r`n", "`n"
+}
 function Test-SameFile([string]$A, [string]$B) {
-    (Test-Path $A) -and (Test-Path $B) -and ((Get-FileHash $A).Hash -eq (Get-FileHash $B).Hash)
+    (Test-Path $A) -and (Test-Path $B) -and ((Read-Lf $A) -ceq (Read-Lf $B))
+}
+function Copy-Lf([string]$De, [string]$A) {
+    [IO.File]::WriteAllText($A, (Read-Lf $De), [Text.UTF8Encoding]::new($false))
 }
 
 $cambios = 0
@@ -102,7 +111,7 @@ if ($Capturar) {
         $de = Join-Path $Herdr $rel; $a = Join-Path $Repo $rel
         if (-not (Test-Path $de)) { Write-Warning "Falta en Herdr: $rel"; continue }
         if (Test-SameFile $de $a) { continue }
-        if ($PSCmdlet.ShouldProcess($a, "Capturar $rel")) { Copy-Item $de $a -Force }
+        if ($PSCmdlet.ShouldProcess($a, "Capturar $rel")) { Copy-Lf $de $a }
         $cambios++
     }
     $fragmento = Read-Json (Join-Path $Repo 'settings.json')
@@ -160,7 +169,7 @@ foreach ($rel in $Archivos) {
     if ($PSCmdlet.ShouldProcess($a, "Aplicar $rel")) {
         Backup-File $a $rel
         New-Item -ItemType Directory -Force (Split-Path $a) | Out-Null
-        Copy-Item $de $a -Force
+        Copy-Lf $de $a
     }
     $cambios++
 }
