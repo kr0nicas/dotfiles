@@ -229,6 +229,23 @@ assert_eq "1" "$(cd "$SEC_TMP" && PATH=/nonexistent scan_secrets README.md >/dev
 assert_eq "1" "$(sec 'nombre con espacios.txt' >/dev/null 2>&1; echo $?)" \
     "detecta secretos en archivos con espacios en el nombre"
 
+# Regresión SC2337: con `git show | grep -q` y pipefail, grep sale en la
+# primera coincidencia, git show muere por SIGPIPE (141) y el pipeline da
+# fallo: el `if` lo leía como «sin secreto». Hace falta un archivo grande con
+# el secreto al principio para que git show siga escribiendo cuando grep ya
+# salió. El pipefail se pone aquí porque el hook lo pone y este test no.
+big_secret() {
+    { printf '%s\n' "$1"; head -c 5000000 /dev/zero | tr '\0' 'a' | fold -w 80; } \
+        > "$SEC_TMP/$2"
+    ( cd "$SEC_TMP" && git add "$2" )
+}
+big_secret "$(printf -- '-----BEGIN %s PRIVATE KEY-----' 'RSA')" grande-clave.txt
+big_secret "$(printf 'AWS_KEY=AKIA%s' 'IOSFODNN7EXAMPLE')" grande-token.txt
+assert_eq "1" "$(set -o pipefail; sec grande-clave.txt >/dev/null 2>&1; echo $?)" \
+    "detecta una clave privada al principio de un archivo grande (pipefail)"
+assert_eq "1" "$(set -o pipefail; sec grande-token.txt >/dev/null 2>&1; echo $?)" \
+    "detecta un token al principio de un archivo grande (pipefail)"
+
 rm -rf "$SEC_TMP"
 
 # Regresión: el defecto original era que las comprobaciones de CONTENIDO

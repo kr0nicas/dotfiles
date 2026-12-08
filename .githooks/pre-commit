@@ -148,12 +148,16 @@ scan_secrets() {
             continue
         fi
 
-        if git show ":$f" 2>/dev/null \
-                | grep -qE -- '-----BEGIN [A-Z ]*PRIVATE KEY-----'; then
+        # El blob entra por `< <(…)` y no por pipe: con pipefail, `grep -q`
+        # sale en la primera coincidencia, git show muere por SIGPIPE y el
+        # pipeline da fallo justo cuando HAY secreto (SC2337). Así el rc es
+        # solo el de grep. Lo fija hooks.test.sh con un archivo grande.
+        if grep -qE -- '-----BEGIN [A-Z ]*PRIVATE KEY-----' \
+                < <(git show ":$f" 2>/dev/null); then
             hook_err "Clave privada embebida en: $f"
             rc=1
-        elif git show ":$f" 2>/dev/null \
-                | grep -qE '(gh[pousr]_[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16})'; then
+        elif grep -qE '(gh[pousr]_[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16})' \
+                < <(git show ":$f" 2>/dev/null); then
             hook_err "Token o clave de acceso embebida en: $f"
             rc=1
         fi

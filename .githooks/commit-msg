@@ -43,9 +43,9 @@ validate_commit_msg() {
     esac
 
     # Estructura general: tipo(ámbito opcional)!: asunto
-    if ! printf '%s' "$subject" | grep -qE "^($HOOK_TYPES)(\([a-z0-9.-]+\))?!?: .+"; then
+    if ! grep -qE "^($HOOK_TYPES)(\([a-z0-9.-]+\))?!?: .+" <<<"$subject"; then
         # ¿Parece conventional pero con el tipo mal?
-        if printf '%s' "$subject" | grep -qE '^[A-Za-z]+(\([a-z0-9.-]+\))?!?: '; then
+        if grep -qE '^[A-Za-z]+(\([a-z0-9.-]+\))?!?: ' <<<"$subject"; then
             tipo="$(printf '%s' "$subject" | sed -E 's/^([A-Za-z]+).*/\1/')"
             hook_err "Tipo de commit desconocido: «${tipo}»"
         else
@@ -75,7 +75,7 @@ validate_commit_msg() {
     # la línea entera da un falso positivo en cuanto el asunto lleva un segundo
     # «: » — «fix(zshrc): nota: Revisar el README» es válido y se rechazaba.
     asunto="$(printf '%s' "$subject" | sed -E "s/^($HOOK_TYPES)(\([a-z0-9.-]+\))?!?: //")"
-    if printf '%s' "$asunto" | grep -qE '^[A-ZÁÉÍÓÚÑ]'; then
+    if grep -qE '^[A-ZÁÉÍÓÚÑ]' <<<"$asunto"; then
         hook_err "El asunto empieza en mayúscula: «${asunto}»"
         return 1
     fi
