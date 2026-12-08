@@ -1,3 +1,4 @@
-# Scripts de bash que se ejecutan en el checkout de Windows (core.autocrlf=true).
-# Con CRLF, bash falla en la primera línea con $'\r': command not found.
-config/herdr/*.sh text eol=lf
+# config/herdr se copia tal cual al PC con Herdr (core.autocrlf=true). En LF siempre:
+# con CRLF, bash rechaza post-merge.sh ($'\r': command not found) y sync-herdr.ps1
+# vería cada archivo como cambiado tras un checkout y lo recopiaría en cada pull.
+config/herdr/** text eol=lf
