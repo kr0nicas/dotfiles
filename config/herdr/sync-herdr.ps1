@@ -16,6 +16,10 @@
 # claves pisan las de la máquina y el resto (zoom, wsl, core, sonidos...) se
 # queda. Al capturar, solo se actualizan las claves que el fragmento ya tiene:
 # lo específico de la máquina nunca entra al repo, que es público.
+#
+# Al aplicar, instala además .git/hooks/post-merge (una línea que llama a
+# config/herdr/post-merge.sh), así que después basta con `git pull`. Solo en
+# checkouts sin core.hooksPath; nunca pisa un post-merge que no sea el suyo.
 # ==============================================================================
 
 [CmdletBinding(SupportsShouldProcess)]
@@ -113,6 +117,32 @@ if ($Capturar) {
     Write-Host "Capturados $cambios archivo(s). Revisa con: git diff -- config/herdr" -ForegroundColor Green
     return
 }
+
+# --- Hook post-merge: que baste con `git pull` --------------------------------
+$MarcaHook = '# Instalado por config/herdr/sync-herdr.ps1'
+function Install-PostMerge {
+    if (-not (Get-Command git -ErrorAction SilentlyContinue)) { return }
+    if (git -C $Repo config --get core.hooksPath) { return }   # ese checkout usa .githooks
+    $comun = git -C $Repo rev-parse --path-format=absolute --git-common-dir 2>$null
+    if (-not $comun) { return }
+    $hook = Join-Path $comun 'hooks/post-merge'
+    $contenido = "#!/usr/bin/env bash`n$MarcaHook. Llama a la versión del repo.`n" +
+        'exec bash "$(git rev-parse --show-toplevel)/config/herdr/post-merge.sh" "$@"' + "`n"
+    if (Test-Path $hook) {
+        $actual = Get-Content $hook -Raw
+        if ($actual -eq $contenido) { return }
+        if (-not $actual.Contains($MarcaHook)) {
+            Write-Warning "Ya hay un $hook ajeno; no lo toco. Tras cada pull, corre sync-herdr.ps1 a mano."
+            return
+        }
+    }
+    if ($PSCmdlet.ShouldProcess($hook, 'Instalar hook post-merge')) {
+        New-Item -ItemType Directory -Force (Split-Path $hook) | Out-Null
+        Set-Content $hook $contenido -NoNewline -Encoding utf8NoBOM
+        Write-Host "Hook post-merge instalado: tras git pull se aplica solo." -ForegroundColor Green
+    }
+}
+Install-PostMerge
 
 # --- Repo -> Herdr ------------------------------------------------------------
 $respaldo = Join-Path $Herdr (".dotfiles-backup/" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
