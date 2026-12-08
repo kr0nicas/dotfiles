@@ -3,6 +3,12 @@
 Generado por `scripts/changelog.sh` desde el historial de git.
 No lo edites a mano: el CI regenera y compara.
 
+## 2026-12-08 · fix/repo-pipefail-grep-q
+
+### Fixes
+
+- **repo**: que el barrido de secretos no falle con archivos grandes (`58c796f`)
+
 ## 2026-12-07 · feat/lib-starship-checksum
 
 ### Features
