@@ -233,8 +233,7 @@
               "children": [],
               "size": {
                 "px": 8
-              },
-              "hidden": false
+              }
             },
             {
               "id": "sheet",
@@ -263,7 +262,7 @@
                         "color": "accent"
                       },
                       "focus_lone": false,
-                      "veil": 0.3,
+                      "veil": 0.30000001192092896,
                       "gap": 1,
                       "lone": true
                     }
@@ -411,6 +410,16 @@
           }
         },
         {
+          "id": "recursos",
+          "type": "block",
+          "size": {
+            "px": 128
+          },
+          "content": {
+            "mod": "recursos"
+          }
+        },
+        {
           "id": "sidebar-footer",
           "type": "block",
           "content": {
@@ -432,6 +441,7 @@
       "resizable": false
     }
   ],
+  "title": "kr0nicas",
   "background": "chrome",
   "terminal_padding": [
     6,
@@ -442,6 +452,5 @@
     12,
     16
   ],
-  "preview": "layouts/kr0nicas.svg",
-  "title": "kr0nicas"
+  "preview": "layouts/kr0nicas.svg"
 }

@@ -16,6 +16,11 @@ en la próxima aplicación.
   a la izquierda. En `kr0nicas` ese id lo lleva el margen **derecho** (el lado de
   la sidebar), y el izquierdo se llama `kr-outer-margin` y siempre se ve. No
   "arregles" los nombres: así funciona sin clonar los mods.
+- **Mod `recursos`:** bloque `recursos` de la sidebar de `kr0nicas` (128 px). Mide
+  la máquina del espacio enfocado. En Windows lee `mods/recursos/.muestra`, que
+  escribe `muestreo.ps1`; no lo cambies a CIM por tick, cuesta ~1,6 s por lectura.
+  `mod.json` va con `"place": "none"`: sin él, Herdr acopla una copia suelta a la
+  derecha la primera vez que ve la carpeta.
 - **keys.json no se versiona** a propósito: tocarlo lo congela y deja de recibir
   los atajos nuevos de cada versión.
 - **Sin symlinks:** Herdr guarda `settings.json` escribiendo un archivo nuevo y

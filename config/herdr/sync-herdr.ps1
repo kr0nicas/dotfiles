@@ -34,6 +34,9 @@ $Archivos = @(
     'themes/catppuccin-mocha.json'
     'layouts/kr0nicas.json'
     'layouts/kr0nicas.svg'
+    'mods/recursos/main.js'
+    'mods/recursos/mod.json'
+    'mods/recursos/muestreo.ps1'
 )
 $Layout = 'kr0nicas'
 $Tema   = 'catppuccin-mocha'

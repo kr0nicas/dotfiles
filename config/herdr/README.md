@@ -7,6 +7,7 @@ que vive en `~/.config/herdr-app` y se redibuja en vivo al cambiar sus archivos.
 |---|---|
 | `themes/catppuccin-mocha.json` | Tema Catppuccin Mocha, el mismo de nvim, tmux, starship y delta |
 | `layouts/kr0nicas.json` + `.svg` | Clon de `main`: sidebar a la derecha, paneles tipo tarjeta (huecos de 8 px, velo 0.3) |
+| `mods/recursos/` | Panel de la sidebar con CPU, memoria y disco de la máquina del espacio enfocado (Windows, WSL o remotos Linux) |
 | `settings.json` | **Fragmento**, no el archivo entero: tema, fuente `JetBrainsMono NFM`, opciones del layout |
 | `AGENTS.local.md` | Notas para agentes que editen la config en esa máquina; Herdr no lo sobrescribe |
 | `sync-herdr.ps1` | Aplica (repo → Herdr) o captura (`-Capturar`, Herdr → repo). Admite `-WhatIf` |
@@ -24,6 +25,14 @@ un enlace se convertiría en un archivo normal sin avisar, la misma trampa que
 
 **`keys.json` no se versiona.** Herdr actualiza los atajos por defecto solo mientras
 el archivo esté intacto; editarlo una vez lo congela.
+
+**El panel de recursos mide la máquina del espacio que tienes delante.** En Linux
+(WSL, mac-dev, el VPS) lee `/proc` con `readTextFile({ on })` y corre `df` sin shell:
+un `sh -c` remoto rompía las comillas de awk. En Windows no consulta CIM en cada tick,
+porque cada lectura costaba ~1,6 s con un pwsh nuevo. Un `muestreo.ps1` persistente
+llama a `GetSystemTimes`/`GlobalMemoryStatusEx`, escribe `mods/recursos/.muestra` cada
+2 s y se cierra solo a los 9 minutos o al cerrar Herdr. El mod lo relanza si la
+muestra envejece.
 
 **Los ids de los márgenes en `kr0nicas.json` están cruzados a propósito.** Los mods
 de Herdr esconden `sheet-left-margin` mientras la sidebar se ve, suponiendo que está
