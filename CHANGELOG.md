@@ -3,6 +3,12 @@
 Generado por `scripts/changelog.sh` desde el historial de git.
 No lo edites a mano: el CI regenera y compara.
 
+## 2026-12-09 · dependabot/npm_and_yarn/web/web-3c2c302673
+
+### Mantenimiento
+
+- **deps**: bump next from 16.4.6 to 16.5.0 in /web in the web group (`cee5ded`)
+
 ## 2026-12-09 · dependabot/github_actions/actions/setup-node-7.2.0
 
 ### Mantenimiento
