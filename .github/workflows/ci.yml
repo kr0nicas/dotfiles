@@ -48,6 +48,27 @@ jobs:
             bash -n "$f"
           done
 
+      # Versión fijada, no la que traiga ubuntu-latest: la del runner iba por
+      # detrás de la local y no tenía SC2337, que en local destapó que el
+      # barrido de secretos de pre-commit dejaba pasar una clave privada en un
+      # archivo grande (git show | grep -q con pipefail). Con versiones
+      # distintas, CI y pre-commit no ven lo mismo. Upstream no publica
+      # checksums: el sha256 se calculó al fijar la versión, así que un
+      # tarball cambiado falla aquí en vez de ejecutarse. Al subir de versión,
+      # actualizar las dos variables.
+      - name: Instalar shellcheck fijado
+        env:
+          SC_VERSION: v0.12.0
+          SC_SHA256: 28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754
+        run: |
+          curl -fsSL -o /tmp/sc.tar.xz \
+            "https://github.com/koalaman/shellcheck/releases/download/${SC_VERSION}/shellcheck-${SC_VERSION}.linux.x86_64.tar.xz"
+          echo "${SC_SHA256}  /tmp/sc.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/sc.tar.xz -C /tmp
+          sudo install -m 755 "/tmp/shellcheck-${SC_VERSION}/shellcheck" /usr/local/bin/shellcheck
+          hash -r
+          shellcheck --version
+
       # -x hace que shellcheck siga los `source` de install.sh y analice lib/ como
       # un conjunto. Sin él, cada lib se ve aislada y las globales que install.sh
       # define parecen sin usar (SC2034 en cascada).
