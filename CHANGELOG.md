@@ -3,6 +3,12 @@
 Generado por `scripts/changelog.sh` desde el historial de git.
 No lo edites a mano: el CI regenera y compara.
 
+## 2026-12-09 · chore/web-tsconfig-next-16-5
+
+### Mantenimiento
+
+- **web**: aceptar los cambios que next 16.5 hace en tsconfig (`da246cb`)
+
 ## 2026-12-09 · fix/web-source-map-js
 
 ### Fixes
