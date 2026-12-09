@@ -3,6 +3,12 @@
 Generado por `scripts/changelog.sh` desde el historial de git.
 No lo edites a mano: el CI regenera y compara.
 
+## 2026-12-09 · fix/repo-post-merge-ejecutable
+
+### Fixes
+
+- **repo**: dar permiso de ejecución al hook post-merge (`fe47f2b`)
+
 ## 2026-12-09 · feat/claude-guard-homelab
 
 ### Features
