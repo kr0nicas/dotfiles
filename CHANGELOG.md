@@ -3,6 +3,12 @@
 Generado por `scripts/changelog.sh` desde el historial de git.
 No lo edites a mano: el CI regenera y compara.
 
+## 2026-12-09 · dependabot/github_actions/actions/setup-node-7.2.0
+
+### Mantenimiento
+
+- **deps**: bump actions/setup-node from 7.1.0 to 7.2.0 (`c2d8b7c`)
+
 ## 2026-12-09 · feat/claude-guard-homelab
 
 ### Features
