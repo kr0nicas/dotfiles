@@ -3,6 +3,12 @@
 Generado por `scripts/changelog.sh` desde el historial de git.
 No lo edites a mano: el CI regenera y compara.
 
+## 2026-12-09 · fix/repo-post-merge-ejecutable
+
+### Fixes
+
+- **repo**: versionar post-merge como ejecutable (`49e281b`)
+
 ## 2026-12-09 · dependabot/npm_and_yarn/web/web-3c2c302673
 
 ### Mantenimiento

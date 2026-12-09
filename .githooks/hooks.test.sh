@@ -352,5 +352,13 @@ ci_suites="$(awk '/- name: Suite de tests/{f=1; next} f && /- name:|^  [a-z]/{f=
 push_suites="$(printf '%s\n' "${PUSH_SUITES[@]}" | sort)"
 assert_eq "$ci_suites" "$push_suites" "pre-push corre las mismas suites que ci.yml"
 
+# git ignora en silencio un hook sin bit de ejecución: solo da un «hint» que
+# nadie lee. post-merge llegó así (100644) y no corrió nunca. Se mira el modo
+# en el índice, no en disco: es lo que recibe quien clona. Los hooks son los
+# archivos sin extensión; lib.sh, scopes.txt y esta suite no lo son.
+sin_x="$(git -C "$HOOKS_DIR" ls-files -s -- . \
+    | awk '$1 != "100755" { n = $4; sub(/.*\//, "", n); if (n !~ /\./) print n }')"
+assert_eq "" "$sin_x" "todo hook de .githooks se versiona como ejecutable (100755)"
+
 printf '\n%s/%s tests pasaron\n' "$((TESTS_RUN - TESTS_FAILED))" "$TESTS_RUN"
 [ "$TESTS_FAILED" -eq 0 ]
