@@ -42,7 +42,7 @@ jobs:
           bash -n scripts/dependabot-listo.test.sh
           # La capa que hace cumplir todo el arnés: si esto no se analiza,
           # CI no comprueba justo lo que valida a CI.
-          for f in .githooks/commit-msg .githooks/pre-commit .githooks/pre-push \
+          for f in .githooks/commit-msg .githooks/pre-commit .githooks/pre-push .githooks/post-merge \
                    .githooks/lib.sh .githooks/hooks.test.sh; do
             echo "  → $f"
             bash -n "$f"
@@ -87,7 +87,7 @@ jobs:
           # los archivos juntos: sin -x, un `. lib.sh` es SC1091 en el hook y no
           # aquí, y el commit falla contra un CI verde.
           shellcheck -x -S info scripts/*.sh config/claude/*.sh config/herdr/*.sh \
-            .githooks/commit-msg .githooks/pre-commit .githooks/pre-push \
+            .githooks/commit-msg .githooks/pre-commit .githooks/pre-push .githooks/post-merge \
             .githooks/lib.sh .githooks/hooks.test.sh
           # -x también aquí: sourcean su lib/ para probar sus funciones, y sin
           # seguir ese source shellcheck no las ve definidas.

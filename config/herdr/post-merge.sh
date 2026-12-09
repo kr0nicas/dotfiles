@@ -12,6 +12,9 @@ set -uo pipefail
 
 raiz="$(git rev-parse --show-toplevel)" || exit 0
 
+# Sin la app de Herdr (un VPS, un contenedor, un nodo) no hay nada que aplicar.
+[ -d "${HERDR_APP_HOME:-$HOME/.config/herdr-app}" ] || exit 0
+
 # ORIG_HEAD es donde estaba la rama antes del merge. Sin cambios en
 # config/herdr/ no hay nada que aplicar.
 if git diff --quiet ORIG_HEAD HEAD -- config/herdr 2>/dev/null; then
