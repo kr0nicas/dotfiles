@@ -3,6 +3,12 @@
 Generado por `scripts/changelog.sh` desde el historial de git.
 No lo edites a mano: el CI regenera y compara.
 
+## 2026-12-09 · chore/claude-autocompact-por-modelo
+
+### Mantenimiento
+
+- **claude**: versionar autocompactWindow por modelo y tui fullscreen (`d329914`)
+
 ## 2026-12-09 · fix/zshrc-gcloud-sdk-linux
 
 ### Fixes
