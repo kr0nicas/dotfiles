@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# post-merge: tras un `git pull`, aplica la config de Herdr si config/herdr cambió.
+# Todo vive en config/herdr/post-merge.sh, que nunca hace fallar el pull. En los
+# checkouts sin core.hooksPath (Windows), sync-herdr.ps1 instala en .git/hooks
+# una línea equivalente.
+exec bash "$(git rev-parse --show-toplevel)/config/herdr/post-merge.sh" "$@"

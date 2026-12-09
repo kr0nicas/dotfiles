@@ -88,6 +88,7 @@ un `Revert algo` escrito a mano no es un bypass (2026-09-23).
 | `commit-msg` | La regla de arriba | ~10 ms |
 | `pre-commit` | Lint de lo staged + barrido de secretos | ~0.3 s |
 | `pre-push` | Las mismas suites que `ci.yml` + guardia de `main` | ~6 s |
+| `post-merge` | Tras `git pull`, aplica `config/herdr/` si cambió (`config/herdr/post-merge.sh`); nunca falla. Añadido 2026-12-09 | 0 s sin cambios |
 
 Hasta 2026-09-23 `pre-push` corría solo las suites de `gcx` y del arnés, así que un fallo en
 las otras aparecía por primera vez en el CI. Ahora recorre `PUSH_SUITES`, y un test de
@@ -274,6 +275,7 @@ Un hook sin tests es un hook que un día bloquea todo y nadie sabe por qué.
 | `.githooks/commit-msg` | Valida formato, tipo, ámbito, longitud |
 | `.githooks/pre-commit` | Lint de lo staged + barrido de secretos |
 | `.githooks/pre-push` | Suite completa + guardia de `main` |
+| `.githooks/post-merge` | Llama a `config/herdr/post-merge.sh` (config de Herdr tras un pull) |
 | `.githooks/scopes.txt` | Lista cerrada de ámbitos válidos |
 | `.githooks/hooks.test.sh` | Suite del arnés |
 | `lib/repo.sh` | `phase_repo` — activa `core.hooksPath` |

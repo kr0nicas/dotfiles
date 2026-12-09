@@ -52,7 +52,36 @@ $Archivos = @(
     'mods/visor-md/main.js'
     'mods/visor-md/link.js'
     'mods/visor-md/mod.json'
+    # claude-usage: de PostHog/herdr (MIT), adaptado a varias máquinas.
+    'layouts/claude-usage.json'
+    'layouts/claude-usage.svg'
+    'mods/claude-usage/LICENSE'
+    'mods/claude-usage/mod.json'
+    'mods/claude-usage/main.js'
+    'mods/claude-usage/data.js'
+    'mods/claude-usage/icons/chart.svg'
+    'mods/claude-usage/icons/settings.svg'
+    'mods/claude-usage/icons/user.svg'
+    'mods/claude-usage/icons/x.svg'
 )
+
+# Layouts de terceros sin licencia: el repo, que es público, no los redistribuye.
+# Guarda el commit fijado y nuestro parche; al aplicar se descargan de su repo,
+# se parchean y se cachean en .dotfiles-terceros/ (solo hay red si cambia el
+# commit o el parche). Un commit de git es su propio checksum.
+$Terceros = @(
+    @{
+        Nombre = 'brutal-metrics'
+        Url    = 'https://github.com/coldtatooine/brutal-metrics.git'
+        Commit = 'b6f2bf7cc498e290058660855efdfbaadbc1d9db'
+        Parche = 'terceros/brutal-metrics.patch'
+        Rutas  = @('layouts/brutal-metrics.json', 'layouts/brutal-metrics.png', 'mods/agent-flow',
+                   'mods/agent-metrics', 'mods/agents-metrics', 'mods/files-metrics', 'mods/tabs-metrics')
+    }
+)
+
+# Solo se elige layout en una instalación nueva (Herdr aún en "main"): si ya
+# usas otro (kr0nicas, brutal-metrics, claude-usage...), un pull no te lo cambia.
 $Layout = 'kr0nicas'
 $Tema   = 'catppuccin-mocha'
 
@@ -103,6 +132,24 @@ function Test-SameFile([string]$A, [string]$B) {
 function Copy-Lf([string]$De, [string]$A) {
     [IO.File]::WriteAllText($A, (Read-Lf $De), [Text.UTF8Encoding]::new($false))
 }
+# Las imágenes de los terceros (preview .png) no son texto: se comparan y copian en bytes.
+$Binarios = '\.(png|jpg|jpeg|gif|webp)$'
+function Test-SameAny([string]$A, [string]$B) {
+    if ($A -notmatch $Binarios) { return Test-SameFile $A $B }
+    (Test-Path $B) -and ((Get-FileHash $A).Hash -eq (Get-FileHash $B).Hash)
+}
+function Copy-Any([string]$De, [string]$A) {
+    if ($De -match $Binarios) { Copy-Item $De $A -Force } else { Copy-Lf $De $A }
+}
+
+# settings.json del repo, más lo propio de la plataforma (settings.<so>.json).
+# La fuente por plataforma sigue la regla del repo: JetBrainsMono en Windows, Hack en macOS.
+$SettingsSo = if ($IsMacOS) { 'settings.macos.json' } elseif ($IsLinux) { 'settings.linux.json' } else { $null }
+function Get-Fragmento {
+    $f = Read-Json (Join-Path $Repo 'settings.json')
+    if ($SettingsSo -and (Test-Path (Join-Path $Repo $SettingsSo))) { Merge-Hashtable $f (Read-Json (Join-Path $Repo $SettingsSo)) }
+    $f
+}
 
 $cambios = 0
 
@@ -116,7 +163,12 @@ if ($Capturar) {
     }
     $fragmento = Read-Json (Join-Path $Repo 'settings.json')
     $antes = $fragmento | ConvertTo-Json -Depth 20
-    Update-FromSource $fragmento (Read-Json (Join-Path $Herdr 'settings.json'))
+    $actual = Read-Json (Join-Path $Herdr 'settings.json')
+    # Lo que fija settings.<so>.json (la fuente en macOS) no se captura al fragmento común.
+    if ($SettingsSo -and (Test-Path (Join-Path $Repo $SettingsSo))) {
+        foreach ($k in (Read-Json (Join-Path $Repo $SettingsSo)).Keys) { $actual.Remove($k) }
+    }
+    Update-FromSource $fragmento $actual
     if (($fragmento | ConvertTo-Json -Depth 20) -ne $antes) {
         if ($PSCmdlet.ShouldProcess('settings.json', 'Capturar claves versionadas')) {
             Write-Json (Join-Path $Repo 'settings.json') $fragmento
@@ -124,6 +176,7 @@ if ($Capturar) {
         $cambios++
     }
     Write-Host "Capturados $cambios archivo(s). Revisa con: git diff -- config/herdr" -ForegroundColor Green
+    Write-Host "Los terceros ($(($Terceros | ForEach-Object Nombre) -join ', ')) no se capturan: si los cambiaste, regenera su parche en terceros/."
     return
 }
 
@@ -174,10 +227,58 @@ foreach ($rel in $Archivos) {
     $cambios++
 }
 
+# --- Terceros: descargar el commit fijado, parchear, copiar --------------------
+function Get-Tercero($t) {
+    $parche = Join-Path $Repo $t.Parche
+    $firma = (Get-FileHash $parche).Hash.Substring(0, 12)
+    $cache = Join-Path $Herdr ".dotfiles-terceros/$($t.Nombre)-$($t.Commit.Substring(0, 12))-$firma"
+    if (Test-Path (Join-Path $cache '.listo')) { return $cache }
+    if ($WhatIfPreference) { Write-Host "Descargaría $($t.Nombre) @ $($t.Commit.Substring(0, 7)) de $($t.Url)"; return $null }
+    if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Write-Warning "Sin git no se puede traer $($t.Nombre)"; return $null }
+    $tmp = "$cache.tmp"
+    if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+    New-Item -ItemType Directory -Force $tmp | Out-Null
+    Write-Host "Descargando $($t.Nombre) @ $($t.Commit.Substring(0, 7))…"
+    # autocrlf=false: el parche es LF, y sin esto un Windows con autocrlf=true no lo aplica.
+    git -C $tmp -c init.defaultBranch=main init -q
+    git -C $tmp config core.autocrlf false
+    git -C $tmp fetch -q --depth 1 $t.Url $t.Commit
+    if ($LASTEXITCODE -ne 0) { Write-Warning "No se pudo descargar $($t.Nombre); se queda como estaba."; return $null }
+    git -C $tmp -c advice.detachedHead=false checkout -q FETCH_HEAD
+    git -C $tmp apply --whitespace=nowarn $parche
+    if ($LASTEXITCODE -ne 0) { Write-Warning "El parche de $($t.Nombre) no aplica sobre $($t.Commit.Substring(0, 7))."; return $null }
+    Remove-Item (Join-Path $tmp '.git') -Recurse -Force
+    New-Item (Join-Path $tmp '.listo') -ItemType File | Out-Null
+    # Las cachés de otros commits o parches ya no sirven.
+    Get-ChildItem (Split-Path $cache) -Directory -Filter "$($t.Nombre)-*" | Where-Object FullName -ne $tmp | Remove-Item -Recurse -Force
+    Move-Item $tmp $cache
+    return $cache
+}
+
+foreach ($t in $Terceros) {
+    $origen = Get-Tercero $t
+    if (-not $origen) { continue }
+    $archivos = foreach ($r in $t.Rutas) {
+        $p = Join-Path $origen $r
+        if (Test-Path $p -PathType Leaf) { $r }
+        else { Get-ChildItem $p -Recurse -File | ForEach-Object { [IO.Path]::GetRelativePath($origen, $_.FullName) -replace '\\', '/' } }
+    }
+    foreach ($rel in $archivos) {
+        $de = Join-Path $origen $rel; $a = Join-Path $Herdr $rel
+        if (Test-SameAny $de $a) { continue }
+        if ($PSCmdlet.ShouldProcess($a, "Aplicar $($t.Nombre): $rel")) {
+            Backup-File $a $rel
+            New-Item -ItemType Directory -Force (Split-Path $a) | Out-Null
+            Copy-Any $de $a
+        }
+        $cambios++
+    }
+}
+
 $settingsPath = Join-Path $Herdr 'settings.json'
 $settings = if (Test-Path $settingsPath) { Read-Json $settingsPath } else { [ordered]@{} }
 $antes = $settings | ConvertTo-Json -Depth 20
-Merge-Hashtable $settings (Read-Json (Join-Path $Repo 'settings.json'))
+Merge-Hashtable $settings (Get-Fragmento)
 if (($settings | ConvertTo-Json -Depth 20) -ne $antes) {
     if ($PSCmdlet.ShouldProcess($settingsPath, 'Fusionar settings.json')) {
         Backup-File $settingsPath 'settings.json'
@@ -186,11 +287,15 @@ if (($settings | ConvertTo-Json -Depth 20) -ne $antes) {
     $cambios++
 }
 
-# Con Herdr abierto, mostrar el layout y fijar el tema (el selector de temas
-# guarda su elección por layout y pisaría el "theme" de settings.json).
-if ((Get-Command herdr-app -ErrorAction SilentlyContinue) -and $PSCmdlet.ShouldProcess('Herdr', "Mostrar layout $Layout y tema $Tema")) {
-    herdr-app do layout.switch --name $Layout *> $null
-    herdr-app do app.theme --name $Tema *> $null
+# Con Herdr abierto y aún en su layout de fábrica, mostrar el nuestro y fijar el
+# tema (el selector de temas guarda su elección por layout y pisaría el "theme"
+# de settings.json). Si ya hay otro layout elegido, no se toca.
+if (Get-Command herdr-app -ErrorAction SilentlyContinue) {
+    $estado = try { herdr-app status 2>$null | ConvertFrom-Json } catch { $null }
+    if ($estado -and $estado.layout -in @('main', $null, '') -and $PSCmdlet.ShouldProcess('Herdr', "Mostrar layout $Layout y tema $Tema")) {
+        herdr-app do layout.switch --name $Layout *> $null
+        herdr-app do app.theme --name $Tema *> $null
+    }
 }
 
 Start-Sleep -Milliseconds 1500

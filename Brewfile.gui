@@ -10,6 +10,8 @@ cask "brave-browser"
 cask "spotify"
 cask "ngrok"
 cask "postman"
+# pwsh: corre config/herdr/sync-herdr.ps1, que aplica la config de Herdr en cada git pull
+cask "powershell"
 
 # --- VS Code Extensions ---
 vscode "anthropic.claude-code"

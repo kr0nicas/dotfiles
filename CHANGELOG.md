@@ -3,6 +3,18 @@
 Generado por `scripts/changelog.sh` desde el historial de git.
 No lo edites a mano: el CI regenera y compara.
 
+## 2026-12-09 · feat/herdr-multi
+
+### Features
+
+- **herdr**: importar el layout claude-usage de PostHog tal cual (`be0755e`)
+- **herdr**: adaptar claude-usage a varias máquinas y a Windows (`e886dc7`)
+- **claude**: guardar los límites del plan para el panel de Herdr (`d30a034`)
+- **herdr**: leer recursos y carga también en un Mac local (`c71a859`)
+- **herdr**: sincronizar claude-usage y brutal-metrics sin fijar layout (`ee2ed54`)
+- **repo**: aplicar config/herdr tras git pull también con .githooks (`217bc82`)
+- **brew**: instalar PowerShell en macOS para el sync de Herdr (`bb1177e`)
+
 ## 2026-12-09 · fix/zshrc-gcloud-sdk-linux
 
 ### Fixes

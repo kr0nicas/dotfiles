@@ -63,6 +63,7 @@ export default class Recursos extends View {
       readTextFile("/proc/meminfo", { on }),
       exec("df", ["-Pk", "/"], { on, timeout: 10000 }),
     ]);
+    if ((!stat || !meminfo) && on === null) return this.leerMac();
     if (!stat || !meminfo) throw new Error("no se pudo leer /proc");
     const v = stat.split("\n")[0].trim().split(/\s+/).slice(1, 9).map(Number);
     const total = v.reduce((a, b) => a + b, 0), idle = v[3] + v[4];
@@ -75,6 +76,24 @@ export default class Recursos extends View {
     const memTotal = kb("MemTotal"), mem = memTotal - kb("MemAvailable");
     const d = (df.stdout.trim().split("\n")[1] || "").trim().split(/\s+/);
     return { stdout: `${cpu} ${mem} ${memTotal} ${Number(d[2]) * 1024} ${Number(d[1]) * 1024}`, stderr: df.stderr };
+  }
+
+  // macOS local (Herdr en un Mac): no hay /proc. Memoria usada = páginas activas + wired +
+  // comprimidas, como el «Memory Used» del Monitor de Actividad; CPU = 100 - idle de top.
+  async leerMac() {
+    const r = await exec("/bin/sh", ["-c",
+      'sysctl -n hw.memsize hw.pagesize; vm_stat; echo ---; top -l 2 -n 0 -s 1 | grep "CPU usage" | tail -1; echo ---; df -Pk /'],
+      { timeout: 15000 });
+    if (r.code !== 0) throw new Error(r.stderr || "sysctl/vm_stat fallaron");
+    const [mem, cpuTxt, dfTxt] = r.stdout.split("---");
+    const lineas = mem.trim().split("\n");
+    const memTotal = Number(lineas[0]), page = Number(lineas[1]);
+    const pag = (k) => Number((mem.match(new RegExp(`${k}:\\s+(\\d+)`)) || [])[1] || 0);
+    const usada = (pag("Pages active") + pag("Pages wired down") + pag("Pages occupied by compressor")) * page;
+    const idle = Number((cpuTxt.match(/([\d.]+)% idle/) || [])[1]);
+    const cpu = Number.isFinite(idle) ? Math.round(100 - idle) : 0;
+    const d = (dfTxt.trim().split("\n")[1] || "").trim().split(/\s+/);
+    return { stdout: `${cpu} ${usada} ${memTotal} ${Number(d[2]) * 1024} ${Number(d[1]) * 1024}`, stderr: "" };
   }
 
   refrescar(cx) {    if (checking() || this.ocupado || window()?.visible === false) return;

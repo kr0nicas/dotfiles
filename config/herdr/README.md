@@ -13,9 +13,13 @@ que vive en `~/.config/herdr-app` y se redibuja en vivo al cambiar sus archivos.
 | `mods/maquinas/` | Pestaña **Máquinas**: latencia y carga por núcleo de cada máquina de Herdr. Clic: va a su primer espacio |
 | `mods/lanzador/` | Paleta (`ctrl-shift-p`) → «Agente en un worktree nuevo»: rama, agente instalado y tarea |
 | `mods/visor-md/` | Ctrl+clic en un `.md` de la terminal: lo abre renderizado en un panel a la derecha |
+| `layouts/claude-usage.json` + `mods/claude-usage/` | Layout de [PostHog](https://github.com/PostHog/herdr/tree/main/claude-usage) (MIT, licencia incluida): límites de 5 h y semana del plan de Claude. **Adaptado** a varias máquinas, ver abajo |
+| `terceros/brutal-metrics.patch` | Nuestro parche sobre [brutal-metrics](https://github.com/coldtatooine/brutal-metrics) (sin licencia, no se copia aquí): ver abajo |
 | `settings.json` | **Fragmento**, no el archivo entero: tema, fuente `JetBrainsMono NFM`, opciones del layout |
+| `settings.macos.json` | Lo que cambia en macOS: la fuente es Hack, como en el resto del repo |
 | `AGENTS.local.md` | Notas para agentes que editen la config en esa máquina; Herdr no lo sobrescribe |
 | `sync-herdr.ps1` | Aplica (repo → Herdr) o captura (`-Capturar`, Herdr → repo). Admite `-WhatIf` |
+| `post-merge.sh` | Tras `git pull`, corre el sync si `config/herdr/` cambió. Lo llaman `.githooks/post-merge` (macOS/Linux) y `.git/hooks/post-merge` (Windows) |
 
 ```powershell
 pwsh -File .\config\herdr\sync-herdr.ps1 -WhatIf
@@ -52,3 +56,44 @@ La tarea se pasa como argumento final del agente.
 de Herdr esconden `sheet-left-margin` mientras la sidebar se ve, suponiendo que está
 a la izquierda. Aquí ese id lo lleva el margen derecho, el del lado de la sidebar.
 Detalle en `AGENTS.local.md`.
+
+## Basta con `git pull`
+
+En cualquier ordenador con la app de Herdr, un `git pull` que traiga cambios en
+`config/herdr/` los aplica solo. En macOS y Linux el repo usa `core.hooksPath=.githooks`,
+así que lo dispara `.githooks/post-merge`; en Windows no se puede (su `pre-push` corre
+suites de zsh), y `sync-herdr.ps1` instala la primera vez una línea equivalente en
+`.git/hooks/post-merge`. Sin la carpeta de Herdr (un VPS) el hook no hace nada.
+
+- **Requiere `pwsh`.** En macOS lo instala `Brewfile.gui` (`cask "powershell"`).
+- **La primera vez se corre a mano** (`pwsh -File config/herdr/sync-herdr.ps1`): el hook
+  solo actúa sobre lo que trae cada pull.
+- **No cambia tu layout.** Solo elige `kr0nicas` si Herdr sigue en el de fábrica
+  (`main`); todos los demás quedan instalados y se cambia con `ctrl-shift-l`.
+
+## brutal-metrics: se descarga, no se copia
+
+brutal-metrics no tiene licencia y este repo es público, así que aquí solo hay el
+commit fijado (en `$Terceros` de `sync-herdr.ps1`) y `terceros/brutal-metrics.patch`. El
+sync lo descarga con `git fetch --depth 1 <commit>`, aplica el parche y lo cachea en
+`.dotfiles-terceros/` de la carpeta de Herdr: solo hay red cuando cambia el commit o
+el parche. El parche hace tres cosas:
+
+- Añade al sidebar las pestañas Recursos/Nube/PR/Máquinas.
+- Metrics lee la distro WSL por defecto, no una fija.
+- Metrics ejecuta su recolector también en cada máquina remota conectada: copia
+  `collect.py` a `~/.cache/herdr-agent-metrics` y empareja sus sesiones solo con
+  terminales de esa máquina (`~/dotfiles` existe en wsl y en mac-dev).
+
+Para cambiarlo, edita los archivos en la carpeta de Herdr y regenera el parche con
+`git diff` contra ese commit; `-Capturar` no toca los terceros.
+
+## claude-usage: los límites vienen del statusline
+
+El original engancha `tap.sh` en el `statusLine` de `~/.claude/settings.json` con su
+botón Connect. Aquí ese archivo es el symlink a `config/claude/settings.json`, público,
+y Connect escribiría una ruta absoluta de una máquina. En su lugar,
+`config/claude/statusline.sh` guarda la entrada de cada sesión (trae `rate_limits`) en
+`~/.cache/claude-usage/sessions/`, y el mod la lee de cada máquina conectada con
+`exec({ on })`. En Windows la cuenta y el login se consultan en `wsl`, porque Herdr
+corre allí sin `/bin/sh`.

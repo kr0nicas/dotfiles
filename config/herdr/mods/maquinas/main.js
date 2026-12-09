@@ -4,7 +4,7 @@
 // Clic en una fila: abre su primer espacio.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { machines, spaces, theme, window, checking, appHome, readTextFile, run } from "herdr";
+import { machines, spaces, theme, window, checking, appHome, readTextFile, exec, run } from "herdr";
 
 const CADA_MS = 15000;
 
@@ -30,6 +30,14 @@ export default class Maquinas extends View {
             const n = ((await readTextFile(`${appHome()}/mods/recursos/.muestra`)) ?? "").trim().split(/\s+/).map(Number);
             const fresca = n.length >= 6 && Date.now() / 1000 - n[5] < 20;
             this.datos[k] = { ms: 0, pct: fresca ? n[0] : null, local: true };
+            return;
+          }
+          // macOS local: sin /proc; la carga y los núcleos salen de sysctl.
+          if (m.name === null && !(await readTextFile("/proc/loadavg"))) {
+            const r = await exec("/bin/sh", ["-c", "sysctl -n vm.loadavg hw.ncpu"], { timeout: 10000 });
+            const [la, nc] = r.stdout.trim().split("\n");
+            const carga = Number(la.replace(/[{}]/g, "").trim().split(/\s+/)[0]);
+            this.datos[k] = { ms: 0, carga, pct: Math.round((100 * carga) / Math.max(1, Number(nc))), local: true };
             return;
           }
           if (!this.nucleos[k]) {
