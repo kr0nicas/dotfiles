@@ -163,6 +163,32 @@ assert_contains "$(safe_link "$DOTFILES_DIR/no-existe-jamas" "$FAKE_HOME/x" 2>&1
 assert_eq "" "$(dests safe_link "$DOTFILES_DIR/no-existe-jamas" "$FAKE_HOME/x")" \
     "y no intenta enlazar nada"
 
+printf '\nmensajes\n'
+
+# Los helpers de log imprimían con echo -e, que interpreta las barras de las
+# rutas de Windows: \a es un pitido y \c corta la salida en seco, así que
+# C:\Users\ana\.config salía como «C:\Usersna» y sin salto de línea. Arriba
+# están sustituidos por stubs, así que estos tests cargan el common.sh real en
+# un subshell: contra los stubs pasarían también con el código roto.
+con_common() {
+    # shellcheck source=lib/common.sh
+    ( . "$LIB_DIR/common.sh"; "$@" ) 2>&1
+}
+
+assert_contains "$(con_common warn 'C:\Users\ana\.config')" '⚠️  C:\Users\ana\.config' \
+    "warn imprime las barras invertidas tal cual"
+
+# La ruta real de WezTerm en WSL, con cmd.exe y wslpath falsos: corre igual en
+# un Linux sin Windows detrás. En dry-run no se llama a powershell.exe.
+wez_wsl() {
+    cmd.exe() { printf 'C:\\Users\\ana\r\n'; }
+    wslpath() { printf '\\\\wsl.localhost\\Ubuntu\\x\\wezterm.lua\n'; }
+    WSL_DISTRO_NAME=Ubuntu symlinks_wezterm
+}
+assert_contains "$(con_common wez_wsl)" \
+    'C:\Users\ana\.config\wezterm\wezterm.lua → \\wsl.localhost\Ubuntu\x\wezterm.lua' \
+    "el dry-run de WezTerm en WSL muestra las dos rutas de Windows enteras"
+
 # La suite entera ha corrido ya: si algo hubiera escrito, estaría aquí.
 assert_eq "" "$(find "$FAKE_HOME" -mindepth 1 2>/dev/null)" \
     "en dry-run no se creó nada en disco"
