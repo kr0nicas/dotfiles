@@ -13,11 +13,14 @@ CYAN='\033[0;36m'
 BRIGHT_GREEN='\033[1;92m'
 NC='\033[0m'
 
-log()  { echo -e "${BLUE}  ℹ️  $*${NC}"; }
-ok()   { echo -e "${GREEN}  ✅ $*${NC}"; }
-warn() { echo -e "${YELLOW}  ⚠️  $*${NC}"; }
-err()  { echo -e "${RED}  ❌ $*${NC}"; exit 1; }
-section() { echo -e "\n${CYAN}━━━ $* ${NC}"; }
+# Los colores van por %b y el mensaje por %s: el mensaje se imprime tal cual.
+# Con echo -e, una ruta de Windows se rompía: el \a de C:\Users\ana es un
+# pitido y el \c de \.config corta la salida en seco, salto de línea incluido.
+log()  { printf '%b  ℹ️  %s%b\n' "$BLUE" "$*" "$NC"; }
+ok()   { printf '%b  ✅ %s%b\n' "$GREEN" "$*" "$NC"; }
+warn() { printf '%b  ⚠️  %s%b\n' "$YELLOW" "$*" "$NC"; }
+err()  { printf '%b  ❌ %s%b\n' "$RED" "$*" "$NC"; exit 1; }
+section() { printf '\n%b━━━ %s %b\n' "$CYAN" "$*" "$NC"; }
 
 # --- Verificación de integridad ------------------------------------------------
 # sha256 portable: Linux trae sha256sum, macOS trae shasum.

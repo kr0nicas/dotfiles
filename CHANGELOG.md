@@ -3,6 +3,24 @@
 Generado por `scripts/changelog.sh` desde el historial de git.
 No lo edites a mano: el CI regenera y compara.
 
+## 2026-12-09 · feat/claude-guard-homelab
+
+### Features
+
+- **claude**: cargar el guardarraíl de server-admin en toda sesión (`4210c13`)
+
+## 2026-12-09 · fix/lib-log-sin-escapes
+
+### Fixes
+
+- **lib**: imprimir los mensajes del instalador sin interpretar escapes (`888438f`)
+
+## 2026-12-09 · chore/claude-autocompact-por-modelo
+
+### Mantenimiento
+
+- **claude**: versionar autocompactWindow por modelo y tui fullscreen (`d329914`)
+
 ## 2026-12-09 · feat/herdr-multi
 
 ### Features
