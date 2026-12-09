@@ -856,6 +856,14 @@
     "declarado": ["cask:postman"]
   },
   {
+    "id": "powershell",
+    "nombre": "PowerShell",
+    "categoria": "Misc",
+    "descripcion": "Shell multiplataforma. Aquí solo corre sync-herdr.ps1, que aplica la config de Herdr tras cada git pull, igual en macOS que en Windows.",
+    "url": "https://github.com/PowerShell/PowerShell",
+    "declarado": ["cask:powershell"]
+  },
+  {
     "id": "visual-studio-code",
     "nombre": "Visual Studio Code",
     "categoria": "Editor",
