@@ -3,6 +3,12 @@
 Generado por `scripts/changelog.sh` desde el historial de git.
 No lo edites a mano: el CI regenera y compara.
 
+## 2026-12-09 · fix/web-source-map-js
+
+### Fixes
+
+- **web**: subir source-map-js a 1.3.0 por GHSA-68fv-2mgg-jv7q (`b49b1c5`)
+
 ## 2026-12-09 · fix/repo-post-merge-ejecutable
 
 ### Fixes
