@@ -1,0 +1,203 @@
+diff --git a/layouts/brutal-metrics.json b/layouts/brutal-metrics.json
+index 1aeda9f..cf032ee 100644
+--- a/layouts/brutal-metrics.json
++++ b/layouts/brutal-metrics.json
+@@ -50,6 +50,52 @@
+             }
+           ]
+         },
++        {
++          "id": "paneles",
++          "type": "stack",
++          "size": {
++            "px": 164
++          },
++          "header": {
++            "content": "tabs",
++            "height": 26
++          },
++          "active": "recursos",
++          "children": [
++            {
++              "id": "recursos",
++              "type": "block",
++              "title": "Recursos",
++              "content": {
++                "mod": "recursos"
++              }
++            },
++            {
++              "id": "nube",
++              "type": "block",
++              "title": "Nube",
++              "content": {
++                "mod": "nube"
++              }
++            },
++            {
++              "id": "pr",
++              "type": "block",
++              "title": "PR",
++              "content": {
++                "mod": "pr"
++              }
++            },
++            {
++              "id": "maquinas",
++              "type": "block",
++              "title": "Máquinas",
++              "content": {
++                "mod": "maquinas"
++              }
++            }
++          ]
++        },
+         {
+           "id": "sidebar-footer",
+           "type": "block",
+@@ -192,4 +238,4 @@
+     12,
+     16
+   ]
+-}
+\ No newline at end of file
++}
+diff --git a/mods/agent-metrics/main.js b/mods/agent-metrics/main.js
+index cdaef90..28b74b4 100644
+--- a/mods/agent-metrics/main.js
++++ b/mods/agent-metrics/main.js
+@@ -6,7 +6,7 @@ import { v_flex, h_flex, HoverCard } from "gpui-base";
+ import { avatar, animated } from "./avatar.js";
+ import { SCOPE_KEY, SCOPES, normDir, inScope } from "./scope.js";
+ import { HIGH, detailOf, detailRows, winOf, kindOfApp, kindInfo, isCodex, fmt, moneyOf, costTip, sessionCost, acctName, acctKey, turnOf, wslPath, turnsLeft, age, normPath, matchSessions } from "./model.js";
+-import { spaces, agents, terminals, panes, focused, exec, hc, appHome, home, window, theme, run, shared, setShared, settings, props as blockProps, openOverlay, closeOverlay } from "herdr";
++import { spaces, agents, terminals, panes, focused, exec, hc, appHome, home, window, theme, machines, readTextFile, run, shared, setShared, settings, props as blockProps, openOverlay, closeOverlay } from "herdr";
+ 
+ // Feed for the Flow tab (agent-flow): the collector's message events, `to` resolved here by match().
+ const FLOW_KEY = "flow.events", FLOW_HEARTBEAT_MS = 15000;
+@@ -17,13 +17,22 @@ const DETAIL_KEY = "metrics.detail";
+ // What ASK STATUS types into an agent: a short, answerable request.
+ const ASK_TEXT = "Resuma em até 5 linhas: o que você está fazendo agora, o que falta e se algo está bloqueado.";
+ 
+-const DISTRO = "Ubuntu";
++// Ajustado (kr0nicas/dotfiles): sin -d, la distro por defecto de cada PC (wsl -l lo dice).
+ const REFRESH_MS = 5000;
+ const AUTO_MS = 8000; // play: how long each tab stays before the next
+ // Herdr stops an exec after 30s unless told otherwise, and a first read of many long transcripts can pass that.
+ const COLLECT_MS = 120000;
+ const STUCK_MS = COLLECT_MS + 15000; // a collector run older than this is treated as hung
+ const scriptPath = () => wslPath(appHome()) + "/mods/agent-metrics/collect.py";
++// Ajustado: otras máquinas de Herdr (contabo, mac-dev…). El recolector local solo ve este PC (Windows y la
++// WSL), así que a cada máquina remota se le copia collect.py + providers/ en ~/.cache/herdr-agent-metrics y
++// se ejecuta allí. Sus sesiones solo se emparejan con terminales de esa máquina. "wsl" ya la cubre el local.
++const REMOTE_FILES = ["collect.py", "providers/__init__.py", "providers/common.py", "providers/claude.py",
++  "providers/codex.py", "providers/grok.py", "providers/antigravity.py"];
++const REMOTE_DIR = ".cache/herdr-agent-metrics";
++const REMOTE_MS = 60000;
++const LOCAL_MACHINES = new Set([null, "wsl"]);
++const machineOf = (addr) => (addr.includes("/") ? addr.split("/")[0] : null);
+ 
+ // Low-poly rainbow border for a working agent's card: flat rainbow facets, alternately lit and shaded,
+ // stepping one facet per tick (the avatar's 200ms timer). An overlay: no size change, takes no clicks.
+@@ -81,8 +90,10 @@ export default class AgentMetrics extends View {
+       this.autoAt = Date.now();
+       cx.notify();
+     });
+-    cx.timer.every(REFRESH_MS, (cx) => this.refresh(cx));
++    this.remote = {};      // máquina -> { sessions, busy, busySince, dir, sig, error }
++    cx.timer.every(REFRESH_MS, (cx) => { this.refresh(cx); this.refreshRemotes(cx); });
+     this.refresh(cx);
++    this.refreshRemotes(cx);
+   }
+ 
+   refresh(cx) {
+@@ -103,7 +114,7 @@ export default class AgentMetrics extends View {
+         }
+         const win = window()?.platform === "windows";
+         const r = await within(win
+-          ? exec("wsl.exe", ["-d", DISTRO, "python3", scriptPath(), wslPath(home()) + "/.claude"], { timeout: COLLECT_MS })
++          ? exec("wsl.exe", ["-e", "python3", scriptPath(), wslPath(home()) + "/.claude"], { timeout: COLLECT_MS })
+           : exec("python3", [scriptPath(), home() + "/.claude"], { timeout: COLLECT_MS }), COLLECT_MS + 5000);
+         if (run !== this.run) return;
+         if (r.code !== 0) throw new Error((r.stderr || "collector failed").split("\n").slice(-2).join(" "));
+@@ -121,6 +132,52 @@ export default class AgentMetrics extends View {
+     });
+   }
+ 
++  // Ajustado: ejecuta el recolector en cada máquina remota conectada, en paralelo y sin bloquear la local.
++  // Si una falla, conserva sus últimos datos buenos.
++  refreshRemotes(cx) {
++    for (const mach of machines()) {
++      const name = mach.name;
++      if (!name || LOCAL_MACHINES.has(name) || mach.layout !== "ready") continue;
++      const st = (this.remote[name] ??= { sessions: [] });
++      if (st.busy && Date.now() - st.busySince < REMOTE_MS + 15000) continue;
++      st.busy = true; st.busySince = Date.now();
++      cx.spawn(async (cx) => {
++        try {
++          const on = name;
++          if (!st.dir) {
++            const h = await exec("printenv", ["HOME"], { on, timeout: 15000 });
++            if (h.code !== 0 || !h.stdout.trim()) throw new Error("HOME?");
++            st.dir = h.stdout.trim() + "/" + REMOTE_DIR;
++          }
++          // Copia el recolector si falta o cambió (firma = contenido local).
++          const local = {};
++          for (const f of REMOTE_FILES) local[f] = (await readTextFile(appHome() + "/mods/agent-metrics/" + f)) ?? "";
++          const sig = REMOTE_FILES.map((f) => f + ":" + local[f].length + ":" + hashOf(local[f])).join(",");
++          if (st.sig !== sig) {
++            const have = await readTextFile(st.dir + "/.firma", { on }).catch(() => null);
++            if ((have ?? "").trim() !== sig) {
++              for (const f of [...REMOTE_FILES, ".firma"]) {
++                const text = f === ".firma" ? sig : local[f];
++                const w = await exec("sh", ["-c", 'mkdir -p "$(dirname "$1")" && printf %s "$2" > "$1.tmp" && mv "$1.tmp" "$1"', "w", st.dir + "/" + f, text], { on, timeout: 20000 });
++                if (w.code !== 0) throw new Error("copia: " + (w.stderr || f));
++              }
++            }
++            st.sig = sig;
++          }
++          const r = await exec("python3", [st.dir + "/collect.py"], { on, timeout: REMOTE_MS });
++          if (r.code !== 0) throw new Error((r.stderr || "collector failed").split("\n").slice(-2).join(" "));
++          st.sessions = JSON.parse(r.stdout).sessions ?? [];
++          st.error = null;
++          this.publishDetail();
++        } catch (e) {
++          st.error = String(e?.message ?? e);
++        }
++        st.busy = false;
++        cx.notify();
++      });
++    }
++  }
++
+   // Every agent of every space and their live sub-agent terminals, as match() wants them.
+   allNodes() {
+     const all = terminals(), list = [];
+@@ -168,7 +225,19 @@ export default class AgentMetrics extends View {
+       || panes().find((p) => p.terminal === addr)?.title
+       || terminals().find((x) => x.address === addr)?.title;
+     const folderOf = (addr) => normPath(cwds[addr] ?? terminals().find((x) => x.address === addr)?.cwd);
+-    return matchSessions(this.data?.sessions ?? [], list, { created: this.created, titleOf, folderOf, kinds });
++    // Por máquina: una sesión de mac-dev en ~/dotfiles no debe ir a una terminal de wsl en ~/dotfiles.
++    const groups = new Map();
++    for (const a of list) {
++      const m = LOCAL_MACHINES.has(machineOf(a.address)) ? null : machineOf(a.address);
++      if (!groups.has(m)) groups.set(m, []);
++      groups.get(m).push(a);
++    }
++    const out = {};
++    for (const [m, part] of groups) {
++      const sessions = m === null ? (this.data?.sessions ?? []) : (this.remote?.[m]?.sessions ?? []);
++      Object.assign(out, matchSessions(sessions, part, { created: this.created, titleOf, folderOf, kinds }));
++    }
++    return out;
+   }
+ 
+   // Brutalist summary: big mono numbers, thick borders, solid blocks. Turns red and blinks when someone is needed.
+@@ -553,3 +622,6 @@ export default class AgentMetrics extends View {
+         .children(rows.map(row)));
+   }
+ }
++
++// Ajustado: hash corto (FNV-1a) para saber si el recolector remoto está al día.
++function hashOf(t) { let h = 0x811c9dc5; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(16); }
