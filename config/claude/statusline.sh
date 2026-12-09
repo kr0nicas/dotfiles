@@ -10,6 +10,21 @@ set -u
 
 input=$(cat)
 
+# Para el panel claude-usage de Herdr (config/herdr/mods/claude-usage): guarda la entrada de cada
+# sesión, que trae rate_limits, en ~/.cache/claude-usage/sessions/<id>.json. El panel lo lee de cada
+# máquina. Temporal con mktemp porque las ejecuciones se solapan; nunca rompe el statusline.
+_guardar_limites() {
+    local sid dir tmp
+    case "$input" in *'"rate_limits"'*) ;; *) return 0 ;; esac
+    sid=$(printf '%s' "$input" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9_-]*\)".*/\1/p' | head -n 1)
+    [ -n "$sid" ] || return 0
+    dir="$HOME/.cache/claude-usage/sessions"
+    (umask 077 && mkdir -p "$dir") || return 0
+    tmp=$(mktemp "$dir/.$sid.XXXXXX") || return 0
+    { printf '%s' "$input" > "$tmp" && mv -f "$tmp" "$dir/$sid.json"; } || rm -f "$tmp"
+}
+_guardar_limites 2>/dev/null || true
+
 if ! command -v jq >/dev/null 2>&1; then
     printf '%s' "$(pwd | sed "s|^$HOME|~|")"
     exit 0
