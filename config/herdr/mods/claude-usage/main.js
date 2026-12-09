@@ -1,7 +1,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, run, props, agents, spaces, home, openOverlay, closeOverlay, nextCommand, notify, playSound, shared, setShared } from "herdr";
-import { WINDOWS, tapPath, auth, configDir, projectsDir, connection, connect, disconnect, upgrade, prune, clearReports, ensureDataDir, limits, sessionOf, findTranscript, Totals, modelName } from "./data.js";
+import { WINDOWS, tapPath, machineOf, reachable, authMachine, claudeArgv, auth, configDir, projectsDir, connection, connect, disconnect, upgrade, prune, clearReports, ensureDataDir, limits, sessionOf, findTranscript, Totals, modelName } from "./data.js";
 
 const ICON = (name) => `mods/claude-usage/icons/${name}.svg`;
 const REFRESH_EVERY = 10000;
@@ -225,17 +225,17 @@ export default class ClaudeUsage extends View {
         const prev = new Map((this.rows ?? []).map((r) => [r.address, r]));
         const rows = [];
         let failed = 0;
-        for (const a of agents().filter((a) => a.app === "claude-code" && !a.address.includes("/"))) {
+        for (const a of agents().filter((a) => a.app === "claude-code" && reachable(machineOf(a.address)))) {
           try {
             const sid = await sessionOf(a.address, dir);
             if (!sid) continue;
             let transcript = this.data?.sessions.get(sid)?.transcript ?? this.transcripts.get(sid);
             if (!transcript) {
-              transcript = await findTranscript(projectsDir(this.auth), sid);
+              transcript = await findTranscript(machineOf(a.address), sid);
               if (transcript) this.transcripts.set(sid, transcript);
             }
             if (!transcript) continue;
-            const t = await this.totals.of(transcript);
+            const t = await this.totals.of(transcript, machineOf(a.address));
             rows.push({ address: a.address, name: a.tab_name, space: a.space_name, status: a.status, ...t, model: modelName(t.model, this.data?.sessions.get(sid)?.model) });
           } catch {
             failed++;
@@ -289,17 +289,21 @@ export default class ClaudeUsage extends View {
     }
   }
 
+  // Adaptado: en la máquina donde se pregunta por la cuenta (en Windows, wsl), no en este ordenador.
   startClaude(name, argv) {
-    const local = spaces().find((s) => s.machine == null && s.active) ?? spaces().find((s) => s.machine == null);
-    if (local) run("tab.new", { name, space: local.id, argv });
-    else run("space.new", { name, argv, machine: "" });
+    const m = authMachine();
+    argv = claudeArgv(argv.slice(1));
+    const here = spaces().find((s) => (s.machine ?? null) === m && s.active) ?? spaces().find((s) => (s.machine ?? null) === m);
+    if (here) run("tab.new", { name, space: here.id, argv });
+    else run("space.new", { name, argv, machine: m ?? "" });
     this.authAt = 0;
     setShared(AUTH_WATCH, Date.now() + WATCH_FOR);
     if (this.overlay) closeOverlay(this.overlay);
   }
 
+  // Adaptado: no hay nada que conectar desde aquí; lo hace el statusline de dotfiles.
   askConnect() {
-    this.ask("connect", "Connect Claude Code?", "Puts a small script in front of your Claude Code statusline command that saves your plan limits. Your statusline looks the same. Disconnect takes the script out.");
+    notify({ title: "Lo gestiona dotfiles", body: "Haz git pull de dotfiles en la máquina de Claude Code: su statusline.sh guarda los límites.", level: "info", timeout: 8000 });
   }
 
   color(t, used) {
@@ -338,7 +342,7 @@ export default class ClaudeUsage extends View {
     const windows = this.data?.windows ?? {};
     const has = Object.keys(windows).length > 0;
     if (this.link?.error) return { kind: "error", text: this.link.error };
-    if (!this.link?.connected) return { kind: "unlinked", text: "Connect Claude Code to see your plan limits here." };
+    if (!this.link?.connected) return { kind: "unlinked", text: "Haz git pull de dotfiles donde corre Claude Code para ver tus límites aquí." };
     if (!has && a.authMethod && a.authMethod !== "claude.ai") return { kind: "nolimits", text: "This login has no plan limits. Session tokens still show in Settings." };
     if (!has) return { kind: "waiting", text: "Your limits arrive with your next Claude reply." };
     return { kind: "ok" };
@@ -419,7 +423,7 @@ export default class ClaudeUsage extends View {
     if (s.kind !== "ok") {
       card.child(div().text_size(12).text_color(t.muted).child(s.text));
       if (s.kind === "signedout") card.child(h_flex().child(this.button(t, "cu-login", "Log in", () => this.startClaude("Claude login", ["claude", "auth", "login"]), true)));
-      if (s.kind === "unlinked") card.child(h_flex().child(this.button(t, "cu-connect", this.busy.link ? "Connecting" : "Connect", () => this.askConnect(), true)));
+      if (s.kind === "unlinked") card.child(h_flex().child(this.button(t, "cu-connect", this.busy.link ? "Connecting" : "Cómo", () => this.askConnect(), true)));
     } else {
       const rows = WINDOWS.filter((w) => this.data.windows[w.key]).map((w) => {
         const v = this.data.windows[w.key];
@@ -493,7 +497,7 @@ export default class ClaudeUsage extends View {
     const limitsBox = this.box(t);
     if (s.kind !== "ok") {
       limitsBox.child(div().text_color(t.muted).child(s.text));
-      if (s.kind === "unlinked") limitsBox.child(h_flex().child(this.button(t, "cu-connect-u", "Connect", () => this.askConnect(), true)));
+      if (s.kind === "unlinked") limitsBox.child(h_flex().child(this.button(t, "cu-connect-u", "Cómo", () => this.askConnect(), true)));
       if (s.kind === "signedout") limitsBox.child(h_flex().child(this.button(t, "cu-login-u", "Log in", () => this.startClaude("Claude login", ["claude", "auth", "login"]), true)));
     } else {
       for (const w of WINDOWS) {
@@ -588,16 +592,14 @@ export default class ClaudeUsage extends View {
           .child(div().w(7).h(7).rounded(4).flex_none().bg(l.connected ? t.done : t.idle))
           .child(div().font_medium().child(l.connected ? "Connected" : "Not connected"))
           .child(div().text_color(t.muted).child(l.connected ? "limits arrive after each reply" : "")))
-        .child(this.busy.link
-          ? div().text_color(t.muted).child("Working")
-          : l.connected
-            ? this.button(t, "cu-disconnect", "Disconnect", () => this.ask("disconnect", "Disconnect Claude Code?", "Takes the script out of your statusline command. The strip stops getting your plan limits."))
-            : this.button(t, "cu-connect-a", "Connect", () => this.askConnect(), true)))
-        .child(div().text_color(t.muted).child("Claude Code gives your statusline your plan limits. The mod saves them, then passes them on to your own statusline command, so your statusline looks the same."))
+        .child(div().text_color(t.muted).child(this.auth?.machine ? `en ${this.auth.machine}` : "")))
+        // Adaptado: sin Connect/Disconnect. El statusline versionado en dotfiles guarda los límites
+        // en ~/.cache/claude-usage de cada máquina; se activa con un git pull, no desde aquí.
+        .child(div().text_color(t.muted).child("Claude Code pasa tus límites al statusline. El statusline de dotfiles los guarda en ~/.cache/claude-usage de cada máquina y este panel los lee de todas las conectadas."))
         .child(v_flex().gap(4).p(10).rounded(6).bg(t.chrome).text_size(12)
-          .child(h_flex().gap(8).child(div().w(72).flex_none().text_color(t.muted).child(l.connected ? "statusline" : "changes to")).child(div().truncate().child(tilde(tapPath()))))
-          .child(h_flex().gap(8).child(div().w(72).flex_none().text_color(t.muted).child("then runs")).child(div().truncate().child(this.original || "nothing, you have no statusline"))))
-        .child(div().text_size(12).text_color(t.muted).child(`It edits ${tilde(l.path)}. Edit your command there, and Disconnect keeps your edit.`));
+          .child(h_flex().gap(8).child(div().w(72).flex_none().text_color(t.muted).child("statusline")).child(div().truncate().child(tapPath())))
+          .child(h_flex().gap(8).child(div().w(72).flex_none().text_color(t.muted).child("comando")).child(div().truncate().child(this.original || "sin statusline"))))
+        .child(div().text_size(12).text_color(t.muted).child(l.connected ? "Gestionado por dotfiles." : "Ese statusline aún no guarda los límites: haz git pull de dotfiles en esa máquina."));
     }
     for (const e of [this.error, this.failed].filter(Boolean)) link.child(div().text_size(12).text_color(t.blocked).child(e));
 

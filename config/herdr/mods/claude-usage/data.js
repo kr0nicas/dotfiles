@@ -1,10 +1,21 @@
-import { exec, hc, home, appHome, readTextFile } from "herdr";
-import * as fs from "fs/promises";
+// Adaptado de PostHog/herdr@b3d6059 (claude-usage, MIT) para kr0nicas/dotfiles.
+//
+// El original corre todo en este ordenador con /bin/sh y engancha tap.sh en el statusLine de
+// ~/.claude/settings.json con «Connect». Aquí no vale ninguna de las dos cosas:
+//   - Herdr corre en Windows, sin /bin/sh, y los agentes viven en otras máquinas (wsl, contabo,
+//     mac-dev), cada una con su ~/.claude.
+//   - ~/.claude/settings.json es un symlink al repo público: Connect escribiría ahí una ruta
+//     absoluta de este ordenador.
+// Así que el statusline versionado (config/claude/statusline.sh) guarda la entrada de cada sesión
+// en ~/.cache/claude-usage/sessions/<id>.json de su máquina, y este archivo la lee de cada máquina
+// conectada con exec({ on }). Connect y Disconnect no tocan nada: lo gestiona dotfiles.
+import { exec, hc, readTextFile, machines, window } from "herdr";
 
-export const dataDir = () => `${appHome()}/data/claude-usage`;
-export const tapPath = () => `${appHome()}/mods/claude-usage/tap.sh`;
+const REPORTS = ".cache/claude-usage/sessions";
+const MARKER = "claude-usage";            // statusline.sh lo contiene si guarda los informes
 const CHUNK = 4 * 1024 * 1024;
 const KEEP_DAYS = 8;
+const SEP = "\u001e";
 
 export const WINDOWS = [
   { key: "five_hour", label: "5h", long: "5 hours", title: "5-hour Claude limit" },
@@ -21,8 +32,6 @@ const parse = (text) => {
   }
 };
 
-const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
-
 export function utf8Len(s) {
   let n = 0;
   for (let i = 0; i < s.length; i++) {
@@ -37,21 +46,55 @@ export function utf8Len(s) {
   return n;
 }
 
-async function envConfigDir() {
-  const r = await exec("/bin/sh", ["-c", 'printf %s "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"']).catch(() => null);
-  return r?.code === 0 && r.stdout ? r.stdout : null;
+// --- Máquinas -------------------------------------------------------------------------------
+
+const onWindows = () => window()?.platform === "windows";
+
+// Dónde hay Claude Code que leer: las máquinas conectadas y, salvo en Windows, este ordenador (null).
+export function targets() {
+  const out = machines().filter((m) => m.name && m.layout === "ready").map((m) => m.name);
+  if (!onWindows()) out.unshift(null);
+  return out;
 }
 
-export async function ensureDataDir() {
-  await exec("/bin/sh", ["-c", 'umask 077; mkdir -p "$1/sessions" && chmod 700 "$1"', "sh", dataDir()]);
+export const machineOf = (address) => (address.includes("/") ? address.split("/")[0] : null);
+
+// Se puede leer una sesión de esa máquina (en Windows, las locales no: no hay /bin/sh).
+export const reachable = (machine) => machine != null || !onWindows();
+
+// Donde preguntar por la cuenta: este ordenador si puede, si no wsl, si no la primera conectada.
+export function authMachine() {
+  const t = targets();
+  if (t.includes(null)) return null;
+  return t.includes("wsl") ? "wsl" : t[0] ?? null;
 }
+
+const homes = new Map();
+async function homeOn(on) {
+  if (homes.has(on ?? "")) return homes.get(on ?? "");
+  const r = await exec("/bin/sh", ["-c", 'printf %s "$HOME"'], { on, timeout: 15000 });
+  if (r.code !== 0 || !r.stdout) throw new Error(`HOME? (${on ?? "local"})`);
+  homes.set(on ?? "", r.stdout);
+  return r.stdout;
+}
+
+const sh = (script, args, on, timeout = 20000) => exec("/bin/sh", ["-c", script, "sh", ...args], { on, timeout });
+
+// --- Cuenta y conexión ----------------------------------------------------------------------
+
+// claude vive en ~/.local/bin, que un sh no interactivo no tiene en el PATH.
+const CLAUDE = 'c="$(command -v claude || echo "$HOME/.local/bin/claude")"; [ -x "$c" ] || exit 127; exec "$c" "$@"';
 
 export async function auth() {
+  const on = authMachine();
+  if (on === undefined || (on === null && onWindows())) return { missing: true, error: "No hay ninguna máquina con Claude Code conectada." };
   try {
-    const r = await exec("claude", ["auth", "status", "--json"]);
+    const r = await sh(CLAUDE, ["auth", "status", "--json"], on, 30000);
+    if (r.code === 127) return { missing: true, error: "Claude Code no está instalado en " + (on ?? "este ordenador") };
     const s = parse(r.stdout.trim());
     if (s && typeof s === "object") {
-      if (!s.configDirectory) s.configDirectory = await envConfigDir();
+      s.machine = on;
+      if (!s.configDirectory) s.configDirectory = `${await homeOn(on)}/.claude`;
       return s;
     }
     return { error: (r.stderr || r.stdout).trim().split("\n").pop() || `claude exited ${r.code}` };
@@ -60,172 +103,84 @@ export async function auth() {
   }
 }
 
-export const configDir = (a) => a?.configDirectory || `${home()}/.claude`;
+export const configDir = (a) => a?.configDirectory ?? "~/.claude";
 export const projectsDir = (a) => a?.projectsDirectory || `${configDir(a)}/projects`;
 
-const tee = () => `{ [ -f ${shq(tapPath())} ] && sh ${shq(tapPath())} --tee || cat; }`;
-const opening = () => `${tee()} | {\n`;
-const CLOSING = "\n}";
-const tapOnly = () => `${tee()} >/dev/null`;
-const legacyOpening = () => `[ -f ${shq(tapPath())} ] && exec sh ${shq(tapPath())}`;
+// Lo que el diálogo muestra como «statusline».
+export const tapPath = () => "~/.claude/statusline.sh (dotfiles)";
 
-export const wrap = (command) => (command ? `${opening()}${command}${CLOSING}` : tapOnly());
-
-export function unwrap(command, dir) {
-  if (typeof command !== "string") return null;
-  const text = command.trimEnd();
-  if (text === tapOnly()) return "";
-  if (text.startsWith(opening()) && text.endsWith(CLOSING) && text.length > opening().length + CLOSING.length) {
-    return text.slice(opening().length, -CLOSING.length);
-  }
-  if (text.startsWith(legacyOpening())) {
-    let rest = text.slice(legacyOpening().length);
-    const arg = ` ${shq(backupDir(dir))}`;
-    if (rest.startsWith(arg)) rest = rest.slice(arg.length);
-    if (rest.startsWith("; ")) return rest.slice(2);
-  }
-  return null;
+// Conectado = el statusline de la máquina de la cuenta guarda los informes.
+export async function connection() {
+  const on = authMachine();
+  const home = await homeOn(on);
+  const path = `${home}/.claude/settings.json`;
+  const settings = parse(await readTextFile(path, { on }).catch(() => null)) ?? {};
+  const script = (await readTextFile(`${home}/.claude/statusline.sh`, { on }).catch(() => null)) ?? "";
+  const command = settings.statusLine?.command ?? "";
+  return { path, settings, connected: script.includes(MARKER), command, legacy: false };
 }
 
-async function legacySaved(dir) {
-  const text = (await readTextFile(`${backupDir(dir)}/original-statusline.json`)) ?? (await readTextFile(`${dataDir()}/original-statusline.json`));
-  return parse(text);
-}
+const MANAGED = "Lo gestiona dotfiles: config/claude/statusline.sh guarda los límites en cada máquina con un git pull.";
+export async function connect() { throw new Error(MANAGED); }
+export async function disconnect() { throw new Error(MANAGED); }
+export async function upgrade() {}
+export async function ensureDataDir() {}
 
-export async function connection(dir) {
-  const path = `${dir}/settings.json`;
-  const text = await readTextFile(path);
-  const settings = text == null ? {} : parse(text);
-  if (!settings || typeof settings !== "object" || Array.isArray(settings)) return { path, error: `${path} is not valid JSON` };
-  const command = settings.statusLine?.command;
-  const connected = typeof command === "string" && command.includes("/mods/claude-usage/tap.sh");
-  let own = connected ? unwrap(command, dir) : null;
-  const legacy = own != null && command.trimEnd() !== tapOnly() && !command.startsWith(opening());
-  if (legacy && own === "true" && (await legacySaved(dir))?.command !== "true") own = "";
-  return { path, text, settings, connected, command: own, legacy };
-}
-
-const REPLACE = [
-  'src="$1"; t="$2"; new=""',
-  'trap \'rm -f "$src" "$new"\' EXIT',
-  'n=0',
-  'while [ -L "$t" ] && [ "$n" -lt 40 ]; do',
-  '  l="$(readlink "$t")"',
-  '  case "$l" in /*) t="$l" ;; *) t="$(dirname "$t")/$l" ;; esac',
-  '  n=$((n + 1))',
-  'done',
-  'new="$(mktemp "$t.XXXXXX")" || exit 1',
-  'cat "$src" > "$new" || exit 1',
-  'if [ -e "$t" ]; then',
-  '  case "$(uname)" in Darwin) mode="$(stat -f %Lp "$t")" ;; *) mode="$(stat -c %a "$t")" ;; esac',
-  '  chmod "$mode" "$new" || exit 1',
-  'fi',
-  'mv -f "$new" "$t"',
-].join("\n");
-
-async function writeThrough(path, before, text) {
-  const now = await readTextFile(path);
-  if (now !== before) throw new Error("Claude Code's settings changed while this ran. Try again.");
-  await ensureDataDir();
-  const tmp = `${dataDir()}/settings-${Date.now()}-${Math.random().toString(36).slice(2, 10)}.json`;
-  await fs.writeFile(tmp, text);
-  const r = await exec("/bin/sh", ["-c", REPLACE, "sh", tmp, path]);
-  if (r.code !== 0) throw new Error(r.stderr.trim() || `Couldn't write ${path}`);
-}
-
-const pretty = (o) => `${JSON.stringify(o, null, 2)}\n`;
-
-export const backupDir = (dir) => `${dataDir()}/configs/${String(dir).replace(/[^A-Za-z0-9_-]/g, "_")}`;
-
-async function forgetLegacy(dir) {
-  const b = backupDir(dir);
-  for (const name of ["original-command", "original-statusline.json"]) await fs.unlink(`${b}/${name}`).catch(() => null);
-  await fs.rmdir(b).catch(() => null);
-}
-
-export async function connect(dir) {
-  const c = await connection(dir);
-  if (c.error) throw new Error(c.error);
-  if (c.connected) return;
-  const original = c.settings.statusLine ?? null;
-  const command = original?.type === "command" && typeof original.command === "string" ? original.command : "";
-  const statusLine = { ...(original ?? {}), type: "command", command: wrap(original ? command || "true" : "") };
-  await writeThrough(c.path, c.text, pretty({ ...c.settings, statusLine }));
-}
-
-export async function upgrade(dir) {
-  const c = await connection(dir);
-  if (c.error || !c.legacy) return;
-  await writeThrough(c.path, c.text, pretty({ ...c.settings, statusLine: { ...c.settings.statusLine, command: wrap(c.command) } }));
-  await forgetLegacy(dir);
-}
-
-export async function disconnect(dir) {
-  const c = await connection(dir);
-  if (c.error) throw new Error(c.error);
-  if (!c.connected) return;
-  if (c.command == null) throw new Error(`Your statusline command in ${c.path} no longer has the shape Connect wrote. Remove tap.sh from it by hand.`);
-  const next = { ...c.settings };
-  if (c.command) next.statusLine = { ...c.settings.statusLine, command: c.command };
-  else delete next.statusLine;
-  await writeThrough(c.path, c.text, pretty(next));
-  await forgetLegacy(dir);
-}
+// --- Informes de statusline -----------------------------------------------------------------
 
 export async function clearReports() {
-  await exec("find", [`${dataDir()}/sessions`, "-name", "*.json", "-delete"]).catch(() => null);
+  await Promise.all(targets().map((on) => sh('find "$HOME/$1" -name "*.json" -delete 2>/dev/null; true', [REPORTS], on).catch(() => null)));
 }
 
 export async function prune() {
-  await exec("find", [`${dataDir()}/sessions`, "-name", "*.json", "-mtime", `+${KEEP_DAYS}`, "-delete"]).catch(() => null);
+  await Promise.all(targets().map((on) => sh('find "$HOME/$1" -name "*.json" -mtime +"$2" -delete 2>/dev/null; true', [REPORTS, String(KEEP_DAYS)], on).catch(() => null)));
 }
 
+const READ_ALL = 'for f in "$HOME/$1"/*.json; do [ -f "$f" ] || continue; cat "$f"; printf "\\n$2\\n"; done';
+
+// Cada sesión informa de los mismos límites de la cuenta: por ventana, el resets_at más reciente
+// y, a igualdad, el porcentaje más alto (la regla del original), sumando todas las máquinas.
 export async function limits() {
-  const dir = `${dataDir()}/sessions`;
-  let names = [];
-  try {
-    names = (await fs.readdir(dir)).filter((n) => n.endsWith(".json"));
-  } catch {
-    return { windows: {}, sessions: new Map(), reports: 0 };
-  }
   const windows = {};
   const sessions = new Map();
-  for (const name of names) {
-    const p = parse(await readTextFile(`${dir}/${name}`).catch(() => null));
-    if (!p) continue;
-    sessions.set(p.session_id ?? name.slice(0, -5), { transcript: p.transcript_path ?? null, model: p.model?.display_name ?? null });
-    for (const { key } of WINDOWS) {
-      const w = p.rate_limits?.[key];
-      if (!w || typeof w.used_percentage !== "number") continue;
-      const resets = typeof w.resets_at === "number" ? w.resets_at : 0;
-      const best = windows[key];
-      if (!best || resets > best.resets || (resets === best.resets && w.used_percentage > best.used)) {
-        windows[key] = { used: w.used_percentage, resets };
+  let reports = 0;
+  const per = await Promise.all(targets().map((on) => sh(READ_ALL, [REPORTS, SEP], on).then((r) => ({ on, r })).catch(() => null)));
+  for (const x of per) {
+    if (!x || x.r.code !== 0) continue;
+    for (const chunk of x.r.stdout.split(SEP)) {
+      const p = parse(chunk.trim());
+      if (!p) continue;
+      reports++;
+      if (p.session_id) sessions.set(p.session_id, { transcript: p.transcript_path ?? null, model: p.model?.display_name ?? null, machine: x.on });
+      for (const { key } of WINDOWS) {
+        const w = p.rate_limits?.[key];
+        if (!w || typeof w.used_percentage !== "number") continue;
+        const resets = typeof w.resets_at === "number" ? w.resets_at : 0;
+        const best = windows[key];
+        if (!best || resets > best.resets || (resets === best.resets && w.used_percentage > best.used)) {
+          windows[key] = { used: w.used_percentage, resets };
+        }
       }
     }
   }
-  return { windows, sessions, reports: names.length };
+  return { windows, sessions, reports };
 }
 
-export async function sessionOf(address, dir) {
+// --- Sesiones y transcripts -----------------------------------------------------------------
+
+export async function sessionOf(address) {
+  const on = machineOf(address);
+  if (!reachable(on)) return null;
   const r = await hc(["get", address, "--json"]);
   const pid = parse(r.stdout)?.foreground?.pid;
   if (!pid) return null;
-  return parse(await readTextFile(`${dir}/sessions/${pid}.json`).catch(() => null))?.sessionId ?? null;
+  const home = await homeOn(on);
+  return parse(await readTextFile(`${home}/.claude/sessions/${pid}.json`, { on }).catch(() => null))?.sessionId ?? null;
 }
 
-export async function findTranscript(dir, sid) {
-  let folders = [];
-  try {
-    folders = await fs.readdir(dir);
-  } catch {
-    return null;
-  }
-  for (const f of folders) {
-    const path = `${dir}/${f}/${sid}.jsonl`;
-    if (await fs.exists(path)) return path;
-  }
-  return null;
+export async function findTranscript(on, sid) {
+  const r = await sh('for f in "$HOME"/.claude/projects/*/"$1".jsonl; do [ -f "$f" ] && { printf %s "$f"; exit 0; }; done; exit 1', [sid], on).catch(() => null);
+  return r?.code === 0 && r.stdout ? r.stdout : null;
 }
 
 const READ = [
@@ -247,23 +202,19 @@ const fresh = () => ({ offset: 0, seen: new Set(), output: 0, input: 0, cacheRea
 
 export class Totals {
   constructor() {
-    this.files = new Map();
+    this.files = new Map();   // "<máquina>|<ruta>" -> estado de lectura
   }
 
-  async of(transcript) {
+  async of(transcript, on) {
     const base = transcript.replace(/\.jsonl$/, "");
-    let subs = [];
-    try {
-      subs = (await fs.readdir(`${base}/subagents`)).filter((n) => n.endsWith(".jsonl")).map((n) => `${base}/subagents/${n}`);
-    } catch {
-      subs = [];
-    }
+    const ls = await sh('for f in "$1"/subagents/*.jsonl; do [ -f "$f" ] && printf "%s\\n" "$f"; done; true', [base], on).catch(() => null);
+    const subs = (ls?.stdout ?? "").split("\n").filter(Boolean);
     const files = [transcript, ...subs];
-    const sizes = await this.sizes(files);
+    const sizes = await this.sizes(files, on);
     const sum = { output: 0, input: 0, cacheRead: 0, model: null };
     for (const file of files) {
-      const known = this.files.get(file);
-      const s = known && sizes.get(file) === known.offset ? known : await this.read(file);
+      const known = this.files.get(`${on ?? ""}|${file}`);
+      const s = known && sizes.get(file) === known.offset ? known : await this.read(file, on);
       sum.output += s.output;
       sum.input += s.input;
       sum.cacheRead += s.cacheRead;
@@ -272,9 +223,9 @@ export class Totals {
     return sum;
   }
 
-  async sizes(files) {
+  async sizes(files, on) {
     const out = new Map();
-    const r = await exec("wc", ["-c", "--", ...files]).catch(() => null);
+    const r = await exec("wc", ["-c", "--", ...files], { on }).catch(() => null);
     for (const line of (r?.stdout ?? "").split("\n")) {
       const m = /^\s*(\d+)\s+(.+)$/.exec(line);
       if (m && files.includes(m[2])) out.set(m[2], Number(m[1]));
@@ -282,14 +233,15 @@ export class Totals {
     return out;
   }
 
-  async read(file) {
-    let s = this.files.get(file);
+  async read(file, on) {
+    const key = `${on ?? ""}|${file}`;
+    let s = this.files.get(key);
     if (!s) {
       s = fresh();
-      this.files.set(file, s);
+      this.files.set(key, s);
     }
     for (let i = 0; i < 8; i++) {
-      const r = await exec("/bin/sh", ["-c", READ, "sh", file, String(s.offset + 1), String(CHUNK)]).catch(() => null);
+      const r = await sh(READ, [file, String(s.offset + 1), String(CHUNK)], on, 60000).catch(() => null);
       if (!r || r.code !== 0) break;
       const cut = r.stdout.indexOf("\n");
       if (cut < 1 || !/^\d+$/.test(r.stdout.slice(0, cut))) break;
@@ -304,7 +256,7 @@ export class Totals {
       const end = body.lastIndexOf("\n");
       if (end < 0) {
         if (size - s.offset <= CHUNK) break;
-        const n = await this.lineLength(file, s.offset);
+        const n = await this.lineLength(file, s.offset, on);
         if (!n) break;
         s.offset += n;
         continue;
@@ -317,8 +269,8 @@ export class Totals {
     return s;
   }
 
-  async lineLength(file, offset) {
-    const r = await exec("/bin/sh", ["-c", LINE_END, "sh", file, String(offset + 1)]).catch(() => null);
+  async lineLength(file, offset, on) {
+    const r = await sh(LINE_END, [file, String(offset + 1)], on).catch(() => null);
     const n = r?.code === 0 ? Number(r.stdout.trim()) : 0;
     return Number.isInteger(n) && n > 0 ? n : 0;
   }
@@ -346,3 +298,6 @@ export function modelName(id, fallback) {
   if (m) return m[3] ? `${m[1]} ${m[2]}.${m[3]}` : `${m[1]} ${m[2]}`;
   return (fallback ?? id ?? "").toLowerCase();
 }
+
+// argv para una pestaña que ejecuta `claude <args>` aunque ~/.local/bin no esté en el PATH.
+export const claudeArgv = (args) => ["/bin/sh", "-c", CLAUDE, "claude", ...args];
