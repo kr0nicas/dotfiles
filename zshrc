@@ -67,6 +67,10 @@ else
         $GOPATH/bin
         $path
     )
+    # Google Cloud SDK instalado a mano (tarball oficial en ~/google-cloud-sdk).
+    # Solo si existe: en cajas sin SDK no ensucia el PATH. Al final, como en
+    # macOS, para que un gcloud del sistema (apt) no quede tapado sin querer.
+    [[ -d "$HOME/google-cloud-sdk/bin" ]] && path+=("$HOME/google-cloud-sdk/bin")
 fi
 
 # ------------------------------------------------------------------------------

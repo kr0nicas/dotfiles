@@ -1,0 +1,1 @@
+{ "place": "none", "overlay": { "width": 460, "height": 330 }, "palette": [{ "title": "Agente en un worktree nuevo", "command": "mod.open", "args": { "name": "lanzador" }, "words": "worktree claude codex gemini opencode agente rama" }] }

@@ -42,11 +42,32 @@ jobs:
           bash -n scripts/dependabot-listo.test.sh
           # La capa que hace cumplir todo el arnés: si esto no se analiza,
           # CI no comprueba justo lo que valida a CI.
-          for f in .githooks/commit-msg .githooks/pre-commit .githooks/pre-push \
+          for f in .githooks/commit-msg .githooks/pre-commit .githooks/pre-push .githooks/post-merge \
                    .githooks/lib.sh .githooks/hooks.test.sh; do
             echo "  → $f"
             bash -n "$f"
           done
+
+      # Versión fijada, no la que traiga ubuntu-latest: la del runner iba por
+      # detrás de la local y no tenía SC2337, que en local destapó que el
+      # barrido de secretos de pre-commit dejaba pasar una clave privada en un
+      # archivo grande (git show | grep -q con pipefail). Con versiones
+      # distintas, CI y pre-commit no ven lo mismo. Upstream no publica
+      # checksums: el sha256 se calculó al fijar la versión, así que un
+      # tarball cambiado falla aquí en vez de ejecutarse. Al subir de versión,
+      # actualizar las dos variables.
+      - name: Instalar shellcheck fijado
+        env:
+          SC_VERSION: v0.12.0
+          SC_SHA256: 28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754
+        run: |
+          curl -fsSL -o /tmp/sc.tar.xz \
+            "https://github.com/koalaman/shellcheck/releases/download/${SC_VERSION}/shellcheck-${SC_VERSION}.linux.x86_64.tar.xz"
+          echo "${SC_SHA256}  /tmp/sc.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/sc.tar.xz -C /tmp
+          sudo install -m 755 "/tmp/shellcheck-${SC_VERSION}/shellcheck" /usr/local/bin/shellcheck
+          hash -r
+          shellcheck --version
 
       # -x hace que shellcheck siga los `source` de install.sh y analice lib/ como
       # un conjunto. Sin él, cada lib se ve aislada y las globales que install.sh
@@ -65,8 +86,8 @@ jobs:
           # .githooks/pre-commit. El hook va de uno en uno y este job pasa todos
           # los archivos juntos: sin -x, un `. lib.sh` es SC1091 en el hook y no
           # aquí, y el commit falla contra un CI verde.
-          shellcheck -x -S info scripts/*.sh config/claude/*.sh \
-            .githooks/commit-msg .githooks/pre-commit .githooks/pre-push \
+          shellcheck -x -S info scripts/*.sh config/claude/*.sh config/herdr/*.sh \
+            .githooks/commit-msg .githooks/pre-commit .githooks/pre-push .githooks/post-merge \
             .githooks/lib.sh .githooks/hooks.test.sh
           # -x también aquí: sourcean su lib/ para probar sus funciones, y sin
           # seguir ese source shellcheck no las ve definidas.

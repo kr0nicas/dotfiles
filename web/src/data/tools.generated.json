@@ -1115,6 +1115,15 @@
       "categoriaBrewfile": "Apps GUI"
     },
     {
+      "clave": "cask:powershell",
+      "nombre": "powershell",
+      "tipo": "cask",
+      "modulo": "gui",
+      "plataforma": "macos",
+      "fuente": "Brewfile.gui",
+      "categoriaBrewfile": "Apps GUI"
+    },
+    {
       "clave": "cask:spotify",
       "nombre": "spotify",
       "tipo": "cask",
@@ -1706,7 +1715,7 @@
     "Brewfile": 73,
     "Brewfile.cloud": 9,
     "Brewfile.k8s": 15,
-    "Brewfile.gui": 32,
+    "Brewfile.gui": 33,
     "lib/binaries.sh": 34
   }
 }

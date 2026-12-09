@@ -3,11 +3,55 @@
 Generado por `scripts/changelog.sh` desde el historial de git.
 No lo edites a mano: el CI regenera y compara.
 
-## 2026-12-07 · fix/lib-log-sin-escapes
+## 2026-12-09 · chore/claude-autocompact-por-modelo
+
+### Mantenimiento
+
+- **claude**: versionar autocompactWindow por modelo y tui fullscreen (`d329914`)
+
+## 2026-12-09 · feat/herdr-multi
+
+### Features
+
+- **herdr**: importar el layout claude-usage de PostHog tal cual (`be0755e`)
+- **herdr**: adaptar claude-usage a varias máquinas y a Windows (`e886dc7`)
+- **claude**: guardar los límites del plan para el panel de Herdr (`d30a034`)
+- **herdr**: leer recursos y carga también en un Mac local (`c71a859`)
+- **herdr**: sincronizar claude-usage y brutal-metrics sin fijar layout (`ee2ed54`)
+- **repo**: aplicar config/herdr tras git pull también con .githooks (`217bc82`)
+- **brew**: instalar PowerShell en macOS para el sync de Herdr (`bb1177e`)
+
+## 2026-12-09 · fix/zshrc-gcloud-sdk-linux
 
 ### Fixes
 
-- **lib**: imprimir los mensajes del instalador sin interpretar escapes (`888438f`)
+- **zshrc**: añadir google-cloud-sdk/bin al path en linux si existe (`2052e2b`)
+
+## 2026-12-09 · fix/repo-pipefail-grep-q
+
+### Fixes
+
+- **repo**: que el barrido de secretos no falle con archivos grandes (`58c796f`)
+
+### CI
+
+- **ci**: fijar shellcheck a v0.12.0 con sha256 (`fc3c005`)
+
+## 2026-12-08 · feat/herdr-config
+
+### Features
+
+- **herdr**: versionar tema catppuccin, fuente y layout kr0nicas (`01f123b`)
+- **herdr**: añadir panel de recursos a la sidebar (`6a4cd62`)
+- **herdr**: añadir pestañas de nube, pr y máquinas, lanzador y visor md (`b77e9d0`)
+- **herdr**: aplicar la config de herdr tras git pull (`75c3bca`)
+
+### Fixes
+
+- **herdr**: arrancar el muestreador de recursos sin muestra previa (`bb8949d`)
+- **herdr**: forzar lf en los scripts de bash de config/herdr (`9307f50`)
+- **herdr**: forzar lf en todo config/herdr (`6fe0338`)
+- **herdr**: comparar y copiar en lf en sync-herdr (`32e682d`)
 
 ## 2026-12-07 · feat/lib-starship-checksum
 
