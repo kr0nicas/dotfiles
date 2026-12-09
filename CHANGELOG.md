@@ -3,6 +3,12 @@
 Generado por `scripts/changelog.sh` desde el historial de git.
 No lo edites a mano: el CI regenera y compara.
 
+## 2026-12-09 · fix/zshrc-gcloud-sdk-linux
+
+### Fixes
+
+- **zshrc**: añadir google-cloud-sdk/bin al path en linux si existe (`2052e2b`)
+
 ## 2026-12-09 · fix/repo-pipefail-grep-q
 
 ### Fixes
