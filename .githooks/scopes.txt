@@ -27,6 +27,7 @@ claude
 rtk
 ssh
 direnv
+herdr
 git
 brew
 # Transversal
