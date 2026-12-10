@@ -3,6 +3,12 @@
 Generado por `scripts/changelog.sh` desde el historial de git.
 No lo edites a mano: el CI regenera y compara.
 
+## 2026-12-10 · fix/starship-command-timeout
+
+### Fixes
+
+- **starship**: subir command_timeout a 1000 ms (`29fa21d`)
+
 ## 2026-12-09 · chore/web-tsconfig-next-16-5
 
 ### Mantenimiento

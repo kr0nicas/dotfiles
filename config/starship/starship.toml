@@ -7,6 +7,10 @@
 # Instalar en Linux: https://www.nerdfonts.com/font-downloads
 # ==============================================================================
 
+# 500 ms (el defecto) no da para el `node --version` en frío del multishell de
+# fnm cuando coincide con direnv cargando un .envrc: sale un WARN en el prompt.
+command_timeout = 1000
+
 # Prompt de dos líneas: info arriba, cursor abajo
 format = """
 [╭─](bold #5c6bc0)\
