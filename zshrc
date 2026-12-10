@@ -71,6 +71,19 @@ else
     # Solo si existe: en cajas sin SDK no ensucia el PATH. Al final, como en
     # macOS, para que un gcloud del sistema (apt) no quede tapado sin querer.
     [[ -d "$HOME/google-cloud-sdk/bin" ]] && path+=("$HOME/google-cloud-sdk/bin")
+
+    # WSL: binarios de Windows (cmd.exe, powershell.exe, explorer.exe…).
+    # WSL los añade al PATH solo a los procesos que lanza Windows; un shell que
+    # nace de otro proceso Linux (un multiplexor arrancado por systemd, p. ej.)
+    # hereda un PATH sin ellos. Al final, para no tapar binarios de Linux, y
+    # `typeset -gU path` evita duplicados donde WSL ya los puso.
+    if grep -qi microsoft /proc/version 2>/dev/null; then
+        for _win_dir in /mnt/c/Windows/system32 /mnt/c/Windows \
+                        /mnt/c/Windows/system32/WindowsPowerShell/v1.0; do
+            [[ -d "$_win_dir" ]] && path+=("$_win_dir")
+        done
+        unset _win_dir
+    fi
 fi
 
 # ------------------------------------------------------------------------------
